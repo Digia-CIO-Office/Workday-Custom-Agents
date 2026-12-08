@@ -1,0 +1,86 @@
+---
+name: time-entry-suggester
+description: Ehdottaa tuntikirjauksia Workdayhin perustuen kalenteritapahtumiin ja Jira-issueisiin. Tarkistaa olemassa olevat kirjaukset, hakee kelvolliset aikatyyppikoodit ja worktag-arvot, ja luo uusia tuntikirjauksia käyttäjän vahvistuksen jälkeen.
+metadata:
+  tags:
+    - time-tracking
+    - time-entry
+    - automation
+allowed-tools:
+  - find_time_blocks
+  - find_time_entry_codes
+  - get_worktag_values
+  - create_worker_time_block
+  - find_worker_time_totals
+tool-wids:
+  - name: find_time_blocks
+    wid: "40269f7af44810001435e50bf7380000"
+  - name: find_time_entry_codes
+    wid: "f64c113357df10001a34e6482e550000"
+  - name: get_worktag_values
+    wid: "11ac864a51031000116fc6048fb00000"
+  - name: create_worker_time_block
+    wid: "3c54eab6855210001b38d3a7d7510000"
+  - name: find_worker_time_totals
+    wid: "f05970d31a5310002a2ecc668a960000"
+---
+
+# Time Entry Suggester
+
+Ehdottaa ja luo tuntikirjauksia Workdayhin perustuen käyttäjän kalenteritapahtumiin ja Jiran issueisiin.
+
+## Steps
+
+1. **Hae olemassa olevat tuntikirjaukset**
+   - Käytä `find_time_blocks` työkaluä hakeaksesi käyttäjän olemassa olevat tuntikirjaukset halutulta ajanjaksolta
+   - Käytä `find_worker_time_totals` saadaksesi yhteenvedon tunneista
+   - Tallenna jo kirjatut päivät ja projektit
+
+2. **Analysoi kalenteritapahtumat ja Jira-issuet**
+   - Kun käyttäjä antaa kalenteritapahtumat (kalenterin lukutoiminto toteutetaan myöhemmin)
+   - Kun käyttäjä antaa Jira-issuet (Jira-lukutoiminto toteutetaan myöhemmin)
+   - Yhdistä tapahtumat ja issuet tuntikirjausehdotuksiksi
+   - Tunnista päivät joilta puuttuu tuntikirjauksia
+
+3. **Hae tarvittavat metatiedot**
+   - Käytä `find_time_entry_codes` hakeaksesi kelvolliset aikatyyppikoodit
+   - Käytä `get_worktag_values` hakeaksesi projekti- ja muut worktag-arvot tarvittaessa
+   - Yhdistä nämä ehdotuksiin
+
+4. **Esitä ehdotukset käyttäjälle**
+   - Näytä selkeä yhteenveto ehdotetuista tuntikirjauksista:
+     - Päivämäärä
+     - Tunnit/yksiköt
+     - Aikatyyppikoodi
+     - Projekti (jos sovellettavissa)
+     - Kommentti/kuvaus (Jira issue-numero tai kalenteritapahtuman nimi)
+   - Kysy käyttäjän vahvistus ennen kirjausten luomista
+
+5. **Luo tuntikirjaukset**
+   - **VAIN käyttäjän vahvistuksen jälkeen**, käytä `create_worker_time_block` luodaksesi kunkin ehdotetun kirjauksen
+   - Luo kirjaukset yksi kerrallaan
+   - Jos yhden kirjauksen luonti epäonnistuu, jatka muiden kanssa ja raportoi epäonnistuminen
+
+6. **Raportoi tulokset**
+   - Kerro käyttäjälle kuinka monta tuntikirjausta luotiin onnistuneesti
+   - Listaa mahdolliset epäonnistuneet kirjaukset
+   - Muistuta että kirjaukset on tallennettu mutta EI lähetetty hyväksyntään
+
+## Error Handling
+
+- **find_time_blocks epäonnistuu**: Kerro käyttäjälle että olemassa olevia kirjauksia ei voitu hakea. Kysy haluaako hän jatkaa ilman tätä tietoa.
+
+- **find_time_entry_codes epäonnistuu**: Kerro käyttäjälle että kelvollisia aikatyyppikoodeja ei voitu hakea. Pyydä käyttäjää antamaan aikatyyppikoodi manuaalisesti tai keskeytä toiminto.
+
+- **get_worktag_values epäonnistuu**: Jatka ilman worktag-tietoja, mutta informoi käyttäjää että projektitietoja ei voitu hakea.
+
+- **create_worker_time_block epäonnistuu yhdelle kirjaukselle**: Älä keskeytä prosessia. Tallenna virhe, jatka seuraavaan kirjaukseen, ja raportoi kaikki epäonnistumiset lopussa yksityiskohtaisesti.
+
+- **Käyttäjän worker WID puuttuu**: Ennen toimenpiteitä varmista että käyttäjän worker WID on saatavilla. Jos ei ole, pyydä käyttäjää antamaan se tai käytä toista työkalua sen hakemiseen.
+
+## Notes
+
+- Tämä skill EI lähetä tuntikirjauksia hyväksyntään - ne tallennetaan tilaan "not submitted"
+- Käyttäjän tulee erikseen lähettää kirjaukset hyväksyntään Workdayssa
+- Skill vaatii että käyttäjällä on oikeus luoda tuntikirjauksia
+- Kalenterin ja Jiran lukutoiminnot toteutetaan Orchestration Builderilla myöhemmin
