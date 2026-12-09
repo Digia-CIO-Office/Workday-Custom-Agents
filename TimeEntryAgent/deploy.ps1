@@ -102,6 +102,36 @@ function Deploy-WorkdayApp {
     # VAIHE 3: Promote
     if (-not $SkipPromote) {
         Write-Step "3/4 Promootaan sovellus tasolle: $PromotionLevel..."
+        
+        # Workday vaatii että promootaan vaihe kerrallaan: Development → Implementation → Sandbox → Production
+        # Tarkistetaan onko välitasoja ohitettava
+        
+        if ($PromotionLevel -eq 'sandbox' -or $PromotionLevel -eq 'production') {
+            Write-Host "   Promootaan ensin implementation-tasolle..." -ForegroundColor Yellow
+            $promoteImplResult = wdcli app promote $appRefId --target-promotion-level implementation --latest-version 2>&1
+            
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "   ✓ Implementation-promote onnistui" -ForegroundColor Green
+            } else {
+                Write-Host "   ⚠ Implementation-promote epäonnistui tai sovellus on jo siellä" -ForegroundColor Yellow
+                # Jatketaan silti
+            }
+        }
+        
+        if ($PromotionLevel -eq 'production') {
+            Write-Host "   Promootaan seuraavaksi sandbox-tasolle..." -ForegroundColor Yellow
+            $promoteSandboxResult = wdcli app promote $appRefId --target-promotion-level sandbox --latest-version 2>&1
+            
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "   ✓ Sandbox-promote onnistui" -ForegroundColor Green
+            } else {
+                Write-Host "   ⚠ Sandbox-promote epäonnistui tai sovellus on jo siellä" -ForegroundColor Yellow
+                # Jatketaan silti
+            }
+        }
+        
+        # Viimeinen promote tavoitetasolle
+        Write-Host "   Promootaan lopuksi $PromotionLevel-tasolle..." -ForegroundColor Yellow
         $promoteResult = wdcli app promote $appRefId --target-promotion-level $PromotionLevel --latest-version 2>&1
         
         if ($LASTEXITCODE -ne 0) {
@@ -109,7 +139,7 @@ function Deploy-WorkdayApp {
             Write-Host $promoteResult
             # Jatketaan kuitenkin deployyn
         } else {
-            Write-Success "Promote onnistui"
+            Write-Success "Promote tasolle $PromotionLevel onnistui"
         }
     } else {
         Write-Warning "3/4 Promote ohitettu (--SkipPromote)"

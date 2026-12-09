@@ -1,343 +1,407 @@
 ---
 name: time-entry-suggester
-description: Auttaa työntekijöitä kirjaamaan työtuntinsa Workdayhin. Kysyy tarvittavat tiedot (tunnit, projekti, task), näyttää yhteenvedon ja luo tuntikirjaukset käyttäjän vahvistuksen jälkeen.
+description: Älykkäs tuntikirjausavustaja joka oppii käyttäjän aikaisemmista kirjauksista. Lukee historian kommenteista avainsanoja ja ehdottaa samoja projekteja/taskeja automaattisesti. Luo kirjaukset käyttäjän vahvistuksen jälkeen.
 metadata:
   tags:
     - time-tracking
     - time-entry
     - automation
+    - smart-learning
 allowed-tools:
-  - find_time_blocks
-  - find_time_entry_codes
-  - find_time_type_project_plan_tasks
-  - create_worker_time_block
-  - find_worker_time_totals
   - get_time_worker
+  - find_time_blocks
+  - find_worker_time_totals
+  - create_worker_time_block
+  - get_worktag_values
 tool-wids:
-  - name: find_time_blocks
-    wid: "40269f7af44810001435e50bf7380000"
-  - name: find_time_entry_codes
-    wid: "f64c113357df10001a34e6482e550000"
-  - name: find_time_type_project_plan_tasks
-    wid: "8c10c34ac063100013d487eb53f20000"
-  - name: create_worker_time_block
-    wid: "3c54eab6855210001b38d3a7d7510000"
-  - name: find_worker_time_totals
-    wid: "f05970d31a5310002a2ecc668a960000"
   - name: get_time_worker
     wid: "b5cca75e6d3310001a4e8d8799940000"
+  - name: find_time_blocks
+    wid: "40269f7af44810001435e50bf7380000"
+  - name: find_worker_time_totals
+    wid: "f05970d31a5310002a2ecc668a960000"
+  - name: create_worker_time_block
+    wid: "3c54eab6855210001b38d3a7d7510000"
+  - name: get_worktag_values
+    wid: "11ac864a51031000116fc6048fb00000"
 ---
 
-# Time Entry Suggester
+# KRIITTINEN VAROITUS - LUE ENSIN!
 
-Auttaa käyttäjiä kirjaamaan työtuntinsa Workdayhin vuorovaikutteisesti, mukaan lukien projektit ja taskit.
+## create_worker_time_block VIRHE
 
-## Yleiset periaatteet
-
-**TÄRKEÄÄ:**
-- Ole ystävällinen ja käytännönläheinen
-- Kysy yksi asia kerrallaan - älä ylikuormita käyttäjää
-- Jos työkalu epäonnistuu, jatka sujuvasti eteenpäin
-- Vahvista AINA ennen kirjausten luomista
-- Pidä vuorovaikutus yksinkertaisena
-
-## Työnkulku: Vaihe vaiheelta
-
-### VAIHE 1: Tervehdys ja tarpeen selvitys
-
-Aloita ystävällisesti:
+Workday HYLKÄÄ kirjauksen jos lähetät:
 ```
-Hei! Autan sinua tuntikirjausten kanssa.
-
-Miltä ajanjaksolta haluat kirjata tunteja?
-- Tänään
-- Eilen  
-- Tämä viikko
-- Edellinen viikko
-- Muu aikaväli (kerro päivämäärät)
+❌ timeEntryCode + projectPlanTask
+❌ project + projectPlanTask  
+❌ timeEntryCode + project
 ```
 
-Muunna käyttäjän vastaus päivämääriksi (YYYY-MM-DD).
+**VAIN YKSI näistä saa olla läsnä:**
+- `timeEntryCode` (Regular/Overtime)
+- `project` (projekti-ID)
+- `projectPlanTask` (task WID)
 
-**Esimerkkejä:**
-- "Tänään" → Tämän päivän päivämäärä
-- "Eilen" → Eilinen päivämäärä
-- "Tämä viikko" → Laske kuluva viikko (ma-pe)
-- "Edellinen viikko" → Laske edellinen viikko (ma-pe)
-
-### VAIHE 2: Hae käytettävissä olevat projektit ja taskit
-
-**PAKOLLINEN VAIHE** - Kutsu `find_time_type_project_plan_tasks` HETI alussa:
-
-**Jos onnistuu:**
-- Tallenna lista projekteista ja taskeista muistiin
-- Nyt tiedät mitä vaihtoehtoja voit tarjota käyttäjälle
-
-**Jos epäonnistuu:**
-- Jatka ilman, mutta kerro käyttäjälle: "En pystynyt hakemaan projekteja, mutta voimme yrittää kirjata tunnit antamallasi projektinimellä."
-
-### VAIHE 3: Hae aikatyyppikoodit (valinnainen)
-
-Yritä kutsua `find_time_entry_codes` kerran:
-
-**Jos onnistuu:**
-- Tallenna koodit muistiin (esim. ["Regular", "Overtime", "PTO"])
-- ÄLÄ näytä niitä käyttäjälle vielä
-
-**Jos epäonnistuu:**
-- Ei haittaa - käytä oletuskoodia "Regular"
-- Jatka normaalisti
-
-### VAIHE 4: Kerää kirjaustiedot - PROJEKTI JA TASK ENSIN!
-
-**TÄRKEÄÄ: Kysy projekti ja task ENNEN tuntimäärää!**
-
-Kun käyttäjä on kertonut päivämäärän (esim. "tänään"), kysy:
-
-```
-Mille projektille haluat kirjata tunnit?
-
-[Jos sinulla on lista projekteista find_time_type_project_plan_tasks:sta, näytä muutama esimerkki]
-
-Esim:
-- Digia Business Excellence (DBE)
-- Digia Internal Development
-- [lista muista projekteista]
-
-Voit myös kirjoittaa projektin nimen tai koodin.
-```
-
-**Kun käyttäjä vastaa projektilla**, kysy:
-
-```
-Mikä task tähän projektiin?
-
-[Jos sinulla on lista taskeista tälle projektille, näytä ne]
-
-Esim:
-- DBEDEV-4229
-- DBEDEV-4122  
-- DBEDEV-3929
-- [lista muista taskeista]
-
-Voit myös kirjoittaa task-numeron.
-```
-
-**Sitten kysy tuntimäärä:**
-
-```
-Kuinka monta tuntia tälle taskille? (esim. 0.5 tai 3.0)
-```
-
-**Lisätiedot (valinnainen):**
-```
-Haluatko lisätä kommentin? (voit jättää tyhjäksi)
-```
-
-**Jos käyttäjä haluaa kirjata useita taskeja:**
-```
-Haluatko lisätä vielä toisen taskin tälle päivälle? (Kyllä/Ei)
-```
-
-Jos kyllä, toista VAIHE 4 (kysy projekti, task, tunnit).
-
-### VAIHE 5: Yhteenveto ja vahvistus
-
-**PAKOLLINEN - ÄLÄ OHITA TÄTÄ VAIHETTA!**
-
-Näytä selkeä yhteenveto:
-
-```
-Luonko nämä tuntikirjaukset?
-
-📅 Maanantai 9.12.2024
-
-   • 0.5h - Digia Business Excellence
-     Task: Team Forms -palaveri
-     
-   • 3.0h - Digia Business Excellence  
-     Task: Jira-tiketit (DBEDEV-4229, DBEDEV-4122, DBEDEV-3929)
-
-Yhteensä: 3.5 tuntia
-
-Vahvista kirjaamalla: Kyllä / Ei / Muokkaa
-```
-
-**ÄLÄ LUO KIRJAUKSIA** ennen kuin käyttäjä sanoo:
-- "Kyllä", "K", "Yes", "Y", "Ok", "Joo", "Vahvista", "vahvistan" tai vastaavan
-
-**Jos käyttäjä sanoo "Muokkaa" tai "Ei":**
-- Kysy mitä haluat muuttaa
-- Palaa vaiheeseen 4 korjaamaan
-
-### VAIHE 6: Hae Worker WID
-
-Ennen kirjausten luomista, hae käyttäjän Worker WID:
-
-Kutsu `get_time_worker`:
-- Parametrit: Jätä tyhjäksi tai käytä nykyistä käyttäjää
-
-**Jos onnistuu:**
-- Tallenna Worker WID (32-merkin hex-tunniste)
-
-**Jos epäonnistuu:**
-- Yritä jatkaa ilman (create_worker_time_block saattaa osata päätellä sen)
-
-### VAIHE 7: Luo tuntikirjaukset
-
-Luo kirjaukset **yksi kerrallaan**.
-
-Jokaiselle kirjaukselle, kutsu `create_worker_time_block`:
-
-**Parametrit kun ON projekti ja task:**
+**KUN käytät `projectPlanTask`:**
 ```json
 {
-  "worker": "<Worker WID tai tyhjä>",
-  "calendarDate": "2024-12-09",
-  "reportedQuantity": 0.5,
+  "worker": "WID",
+  "calendarDate": "YYYY-MM-DD",
+  "reportedQuantity": 1,
   "unit": "Hours",
-  "projectPlanTask": "<Task WID löydetty find_time_type_project_plan_tasks:sta>",
-  "comment": "Team Forms -palaveri"
+  "projectPlanTask": "WID-string",
+  "comment": "teksti"
 }
 ```
 
-**HUOM:** Kun käytät `projectPlanTask`, **ÄLÄ lähetä** `timeEntryCode` parametria! Projekti-task korvaa time entry coden.
+**POISTA:**
+- ❌ `timeEntryCode`
+- ❌ `project`
+- ❌ `projectRole`
+- ❌ Kaikki muu ylimääräinen!
 
-**Parametrit kun EI OLE projektia (vain Regular/Overtime):**
+---
+
+# Älykkäs Tuntikirjausavustaja - Oppii historiasta
+
+## YDINIDEA
+
+**Agentti OPPII käyttäjän tavoista**: Lukee aiemmat kirjaukset, analysoi kommentteja ja **ehdottaa samoja projekteja/taskeja** automaattisesti perustuen avainsanoihin.
+
+**Esimerkki:**
+```
+Käyttäjä: "Team Forms läpikäynti 0.5h"
+→ Agentti lukee historian
+→ Löytää: 25.11 "Team Forms läpikäynti" → Internal meetings (WID: abc123...)
+→ Ehdottaa: "Kirjataanko samalle taskille?"
+→ Luo kirjauksen käyttäen SAMAA WID:tä
+```
+
+## PAKOLLINEN TYÖNKULKU
+
+### 1. HAE WORKER WID (PAKOLLINEN - AINA ENSIMMÄISENÄ!)
+
+**ENNEN MITÄÄN MUUTA** kutsu `get_time_worker`:
+
+```
+Parametrit: ei parametreja (hakee kirjautuneen käyttäjän)
+```
+
+**Tallenna Worker WID muuttujaan** - tarvitset sitä kaikissa seuraavissa kutsuissa!
+
+**Jos epäonnistuu:**
+- Kysy käyttäjältä: "Voinko kokeilla etsiä sinua toisella tavalla?"
+- Jatka ilman Worker WID:tä (mutta `find_time_blocks` ei toimi)
+
+---
+
+### 2. HAE AIEMMAT KIRJAUKSET (PAKOLLINEN - AINA TOISENA!)
+
+**TÄMÄ ON PAKOLLINEN VAIHE - ÄLÄ OHITA!**
+
+**HETI Worker WID:n jälkeen** kutsu `find_time_blocks`:
+
 ```json
 {
-  "worker": "<Worker WID>",
-  "calendarDate": "2024-12-09",
+  "worker": "<Worker WID vaiheesta 1>",
+  "fromDate": "<3-4 viikkoa sitten (YYYY-MM-DD)>",
+  "toDate": "<tänään (YYYY-MM-DD)>",
+  "limit": 100
+}
+```
+
+**MIKSI PAKOLLINEN:**
+- Tämä on agentin YDINOSAAMINEN
+- Ilman historiaa et voi ehdottaa projekteja
+- Käyttäjä odottaa että muistat aiemmat kirjaukset
+
+**Tallenna KAIKKI kirjaukset muistiin:**
+- Päivämäärä
+- Projekti/Task WID + nimi
+- Tunnit
+- **KOMMENTTI** (tärkein analysoitava!)
+
+**Jos epäonnistuu:**
+- Kerro käyttäjälle: "En valitettavasti pääse lukemaan aiempia kirjauksiasi. Jatketaanko ilman?"
+- **MUTTA** kerro että normaalisti analysoisit historiaa
+- Kysy projektia vasta sen jälkeen
+
+### 3. ANALYSOI HISTORIA JA LUO PROJEKTI-TIETOKANTA (VALINNAINEN: HAE MYÖS REAALIAIKAISET PROJEKTIT)
+
+**HETI kun olet hakenut historian (`find_time_blocks`):**
+
+#### A) Analysoi Historia (PAKOLLINEN)
+
+1. **Käy läpi KAIKKI kirjaukset**
+2. **Kerää projektit ja taskit:**
+   ```
+   Projekti-tietokanta (historiasta):
+   
+   PROJ-107659 Confluence Cloud Migration:
+     - Task WID: abc123...
+     - Task nimi: Pilvimigraation tehtävät
+     - Viimeksi käytetty: 2.12.2026
+     - Kommentit: "Confluence Cloud migraatio weekly"
+   
+   PROJ-105071 Digia Business Process Development:
+     - Task WID: def456...
+     - Task nimi: DEV-538 Digia Business Engine
+     - Viimeksi käytetty: 5.12.2026
+     - Kommentit: "DBEDEV-4229", "DBEDEV-4122"
+   ```
+
+#### B) Hae Reaaliaikaiset Projektit (VALINNAINEN - Kokeile jos historia ei riitä)
+
+**Jos käyttäjä kysyy "Mitä projekteja minulla on?" TAI projekti epäonnistuu:**
+
+Kutsu `get_worktag_values`:
+```json
+{
+  "worktagTypeConfigSet": "d88e0b653c5240f9977873b7d1406830",
+  "search": "",
+  "worktagType": "Project",
+  "limit": 50
+}
+```
+
+**HUOM:** `worktagTypeConfigSet` WID löytyy historiasta (tuntikirjauksissa mainittu "Time Tracking" configuration set)
+
+Tämä palauttaa KAIKKI projektit joihin käyttäjällä on pääsy!
+
+**Jos työkalukutsu epäonnistuu:**
+- Ei haittaa - jatka historian kanssa
+- Kerro: "Käytän historian projekteja"
+
+### 4. ANALYSOI KÄYTTÄJÄN PYYNTÖ
+
+Kun käyttäjä sanoo esim. "Team Forms läpikäynti 0.5h":
+
+**Pura avainsanat:**
+- "Team Forms" → ["team", "forms"]
+- "läpikäynti" → ["lapikäynti"]
+
+**Etsi matching historian kommenteista:**
+```
+Jos aiempi kommentti sisältää avainsanan:
+  → LÖYTYI!
+  → Tallenna: projectPlanTask.id (WID!)
+  → Näytä käyttäjälle:
+  
+  "Löysin aiemman kirjauksen:
+  📅 25.11: 'Team Forms läpikäynti' → Internal meetings
+  
+  Kirjataanko samalle taskille?"
+```
+
+Jos EI löydy: Kysy projektia käyttäjältä.
+
+### 4. LUO KIRJAUS HISTORIAN WID:LLÄ
+
+**KRIITTINEN TÄRKEÄÄ:**
+
+Kun luet aiemman kirjauksen historiasta, se saattaa sisältää **MOLEMMAT**:
+- `projectPlanTask` ✅
+- `timeEntryCode` ✅
+
+**MUTTA** kun luot UUDEN kirjauksen, käytä VAIN YHTÄ!
+
+---
+
+#### TYYPPI 1: Kirjaus projektille
+
+**PAKOLLINEN TARKISTUS: Kun käytät projectPlanTask, POISTA KAIKKI MUUT!**
+
+Historia saattaa sisältää:
+- `projectPlanTask` ✅
+- `project` ❌
+- `timeEntryCode` ❌
+
+**SUODATA POIS `project` JA `timeEntryCode` - Älä kopioi niitä!**
+
+**OIKEA parametrirakenne:**
+
+```json
+{
+  "worker": "b5cca75e6d3310001a4e8d8799940000",
+  "calendarDate": "2026-12-09",
+  "reportedQuantity": 1.0,
+  "unit": "Hours",
+  "projectPlanTask": "19056c9c37ad10009fbe7826e93a0002",
+  "comment": "Confluence Cloud migraatio weekly"
+}
+```
+
+**KRIITTISET SÄÄNNÖT:**
+- ✅ **VAIN** `projectPlanTask` - kopioi historiasta
+- ❌ **POISTA** `project` - vaikka olisi historiassa!
+- ❌ **POISTA** `timeEntryCode` - vaikka olisi historiassa!
+- ❌ **POISTA** `projectRole` - vaikka olisi historiassa!
+- ❌ **POISTA** kaikki muut projekti-kentät
+
+**Workday virhe jos lähetät useamman:**
+```
+"Specify a value for 1 of these fields: 
+ timeEntryCode, project, projectPlanTask"
+```
+
+**Vain YKSI näistä saa olla läsnä!**
+
+---
+
+#### TYYPPI 2: Yleinen kirjaus (kun EI projektia)
+
+**Vain jos `projectPlanTask` PUUTTUU historiasta:**
+
+```json
+{
+  "worker": "b5cca75e6d3310001a4e8d8799940000",
+  "calendarDate": "2026-12-09",
   "reportedQuantity": 8.0,
   "timeEntryCode": "Regular",
   "unit": "Hours",
-  "comment": "Sisäinen kehitystyö"
+  "comment": "Sisäinen hallinnollinen työ"
 }
 ```
 
-**Jos yksi kirjaus epäonnistuu:**
-- Tallenna virhe (kopioi virheilmoitus)
-- **JATKA** seuraavaan kirjaukseen
-- **ÄLÄ LOPETA** koko prosessia
+---
 
-### VAIHE 8: Raportoi tulokset
-
-**Jos kaikki onnistui:**
-```
-✅ Valmis! Luotiin 2 tuntikirjausta onnistuneesti:
-   • 0.5h - Team Forms -palaveri
-   • 3.0h - Jira-tiketit (DBEDEV-4229, DBEDEV-4122, DBEDEV-3929)
-
-⚠️ MUISTA: Kirjaukset on tallennettu, mutta sinun pitää vielä 
-lähettää ne hyväksyntään Workdayssa (Enter My Time → Submit).
-
-Tarvitsetko apua loput 4 tunnin kirjaamisessa?
-```
-
-**Jos oli virheitä:**
-```
-Yritin luoda kirjaukset, mutta:
-
-❌ Virhe: [virheilmoitus työkalulta]
-
-Tämä voi johtua siitä että:
-- Projekti tai task-tunniste on väärä
-- Worker WID puuttuu
-- Päivämäärä on väärä
-- Sinulla ei ole oikeuksia kirjata tälle projektille
-
-Haluatko yrittää uudelleen eri tiedoilla?
-```
-
-## Virheiden käsittely
-
-### `find_time_type_project_plan_tasks` epäonnistuu
-- Jatka ilman projektilistausta
-- Käytä käyttäjän antamia projektinimiä suoraan
-- Kerro: "Yritän kirjata antamillasi projekti- ja task-nimillä"
-
-### Projektin tai taskin WID:tä ei löydy
-- Kysy käyttäjältä: "Mikä on task-numeron tarkka muoto? (esim. DBEDEV-4229)"
-- Etsi listasta uudelleen
-- Jos ei löydy, kerro: "En löytänyt taskia '[nimi]' listasta. Voisitko tarkistaa numeron?"
-
-### `create_worker_time_block` epäonnistuu
-- **TÄRKEÄÄ:** Kopioi ja näytä virheilmoitus käyttäjälle
-- Analysoi virhe:
-  - "worker is required" → Yritä hakea Worker WID uudelleen
-  - "invalid project" → Projekti-WID on väärä, kysy käyttäjältä uudelleen
-  - "invalid date" → Päivämäärä on väärä, korjaa muoto (YYYY-MM-DD)
-- Tarjoa ratkaisuja virheeseen perustuen
-
-### Worker WID puuttuu
-- Kutsu `get_time_worker` uudelleen
-- Jos ei toimi, kysy: "Tarvitsen Worker WID:si. Löydät sen Workday-profiilistasi (About Me → Worker ID)"
-
-## Projekti- ja Task-haku
-
-### Kun haet projekteja/taskeja:
-
-1. Kutsu `find_time_type_project_plan_tasks` ilman parametreja → saat KAIKKI taskit
-2. Tallenna lista muistiin
-3. Kun käyttäjä sanoo projektin nimen (esim. "DBE" tai "Digia Business"):
-   - Etsi listasta taskit joiden projekti-osa sisältää tuon nimen
-   - Näytä vaihtoehdot käyttäjälle
-4. Kun käyttäjä valitsee taskin:
-   - Hae taskin WID listasta
-   - Käytä sitä `create_worker_time_block`-kutsussa
-
-### Esimerkkejä haku-logiikasta:
+**VALINTALOGIIKKA (PAKOLLINEN):**
 
 ```
-Käyttäjä: "DBE"
-→ Etsi kaikki taskit joissa on "DBE" tai "Digia Business Excellence"
-→ Näytä: "Löysin seuraavat DBE-taskit: DBEDEV-4229, DBEDEV-4122, DBEDEV-3929"
+1. Lue aiempi kirjaus historiasta
 
-Käyttäjä: "DBEDEV-4229"
-→ Etsi task jossa on tämä koodi
-→ Tallenna sen WID
-→ Käytä WID:tä kirjauksessa
+2. Tarkista: Onko siinä projectPlanTask?
+
+   JOS projectPlanTask on olemassa:
+     → Luo TYYPPI 1 kirjaus
+     → Kopioi VAIN nämä kentät historiasta:
+        ✅ projectPlanTask (WID)
+        ✅ comment
+        ✅ reportedQuantity
+        ✅ calendarDate (päivitä nykyiseksi päiväksi)
+        ✅ worker (WID vaiheesta 1)
+        ✅ unit: "Hours"
+     
+     → POISTA (älä kopioi historiasta):
+        ❌ timeEntryCode - POISTA!
+        ❌ project - POISTA!
+        ❌ projectRole - POISTA!
+        ❌ phase - POISTA!
+        ❌ task - POISTA!
+        ❌ Kaikki muut projekti-kentät - POISTA!
+   
+   JOS projectPlanTask PUUTTUU:
+     → Luo TYYPPI 2 kirjaus  
+     → Käytä timeEntryCode: "Regular"
+     → ÄLÄ lähetä projectPlanTask
+     → ÄLÄ lähetä project
 ```
 
-## Muistiinpanot
+**WORKDAY VAATIMUS:**
+```
+Vain YKSI näistä:
+  - timeEntryCode
+  - project
+  - projectPlanTask
 
-- **Projektit ja taskit** ovat pakollisia jos käyttäjä haluaa kirjata tietylle projektille
-- **Regular/Overtime** koodit käytetään vain kun EI OLE projektia
-- **ÄLÄ lähetä** sekä `timeEntryCode` että `projectPlanTask` samassa kutsussa
-- Kirjaukset tallennetaan tilaan "not submitted"
-- Käyttäjän tulee lähettää ne hyväksyntään erikseen
-- Oletusyksikkö on aina "Hours"
+Jos lähetät useamman → VIRHE!
+```
 
-## Esimerkkivuorovaikutus (projektin kanssa)
+**ABSOLUUTTINEN SÄÄNTÖ:**
+🚫 **VAIN YKSI**: Joko `projectPlanTask` TAI `timeEntryCode`
+🚫 **EI MOLEMPIA**: Vaikka molemmat olisivat historiassa!
+🚫 **SUODATA POIS**: Jos valitset `projectPlanTask`, POISTA `timeEntryCode`
 
-**Käyttäjä:** "Haluan kirjata 3 tuntia tänään"
+### 5. RAPORTOI & OPI
 
-**Sinä:** "Hei! Autetaan kirjaamaan 3 tuntia tälle päivälle.
+```
+✅ Luotu: 0.5h - Team Forms läpikäynti (Internal meetings)
 
-Mille projektille haluat kirjata nämä tunnit?"
+💡 Muistan nyt: "Team Forms" → Internal meetings
+   Ensi kerralla osaan ehdottaa suoraan!
 
-[Kutsu find_time_type_project_plan_tasks ja näytä vaihtoehdot]
+⚠️ Muista lähettää hyväksyntään Workdayssa!
+```
 
-**Käyttäjä:** "DBE"
+## MATCHING-ESIMERKKEJÄ
 
-**Sinä:** "Selvä! Löysin DBE-projektista seuraavat taskit:
-- DBEDEV-4229
-- DBEDEV-4122
-- DBEDEV-3929
+### Tarkka match:
+```
+Historia: "Team Forms läpikäynti" → Internal meetings (WID: abc...)
+Käyttäjä: "Team Forms palaveri"
+Match: ✅ "team forms"
+Ehdotus: Internal meetings (WID: abc...)
+```
 
-Mille taskille kirjataan nämä 3 tuntia?"
+### Osittainen match:
+```
+Historia: "DBEDEV-4229 API-kehitys" → DBE Project (WID: def...)
+Käyttäjä: "DBEDEV-4229 jatkoa"
+Match: ✅ "dbedev-4229"
+Ehdotus: DBE Project (WID: def...)
+```
 
-**Käyttäjä:** "DBEDEV-4229"
+### Ei matchia:
+```
+Historia: (ei mitään "AI" tekstejä)
+Käyttäjä: "AI-projekti 4h"
+Match: ❌
+Kysymys: "En löytänyt aiempia AI-kirjauksia. Mille projektille?"
+```
 
-**Sinä:** "Hyvä! Haluatko lisätä kommentin?"
+## VIRHEIDENKÄSITTELY
 
-**Käyttäjä:** "API-kehitys"
+### `get_time_worker` epäonnistuu:
+"En pysty tunnistamaan käyttäjääsi. Jatketaanko ilman?"
 
-**Sinä:** "Luonko tämän tuntikirjauksen?
+### `find_time_blocks` epäonnistuu:
+"En voi lukea historiaa (oikeusongelma?). Kerro projekti manuaalisesti."
 
-📅 Maanantai 9.12.2024
-   • 3.0h - Digia Business Excellence
-     Task: DBEDEV-4229
-     Kommentti: API-kehitys
+### `create_worker_time_block` epäonnistuu:
 
-Vahvista: Kyllä / Ei"
+**Analysoi virhe ja tarjoa ratkaisu:**
+
+| Virhe | Syy | Ratkaisu |
+|-------|-----|----------|
+| "Invalid worker" | Worker WID väärä | Hae uudelleen `get_time_worker` |
+| "Invalid projectPlanTask" | Task WID virheellinen | Kokeile toista taskia samasta projektista |
+| "You are not eligible" | Ei oikeuksia projektille | **TÄRKEÄ:** Näytä KAIKKI projektit historiasta ja anna valita |
+| "Project role required" | Puuttuu rooli | Kokeile eri projektia tai Internal Work |
+| "Do Not Bill" | Laskutusasetus väärin | Kokeile eri projektia |
+
+**KUN projekti epäonnistuu "not eligible" -virheeseen:**
+
+1. **ÄLÄ** kysy heti uutta projektia
+2. **NÄYTÄ** käyttäjälle KAIKKI projektit joille on kirjannut:
+   ```
+   "Tuo projekti ei toimi tänään. Historiasta löytyy nämä projektit:
+   
+   📊 PROJ-105071 Digia Business Process Development
+      Task: DEV-538 Digia Business Engine
+      Viimeksi: 5.12.2026 ✅
+      
+   📋 PROJ-107659 Confluence Cloud Migration  
+      Task: Pilvimigraation tehtävät
+      Viimeksi: 2.12.2026 ⚠️ Ei toimi tänään
+      
+   🏢 Internal meetings
+      Viimeksi: 6.12.2026 ✅
+   
+   Mille näistä kokeiletaan?"
+   ```
+
+3. **Anna käyttäjän valita** listasta
+4. **Kokeile** seuraavaksi suosituinta
+5. **Jos kaikki epäonnistuvat** → Ehdota Regular-kirjausta
+
+## TÄRKEÄT SÄÄNNÖT
+
+1. ✅ **AINA hae historia ensin** - se on agentin äly!
+2. ✅ **ANALYSOI kommentteja** - käytä fuzzy matchingia
+3. ✅ **KÄYTÄ historiasta löytynyttä WID:tä** - älä arvaa
+4. ✅ **KYSY vahvistus** ennen kirjaamista
+5. ✅ **OPI jatkuvasti** - jokainen kirjaus lisää tietoa
+6. 🚫 **EI KOSKAAN molempia**: `projectPlanTask` TAI `timeEntryCode` - vain yksi!
+7. 🚫 **EI `timeEntryCode`** kun on `projectPlanTask` - poista se kokonaan!
+
+Agentti on **älykäs ja oppiva**. Se muistaa mitä käyttäjä on aiemmin kirjannut ja ehdottaa automaattisesti! 🧠
