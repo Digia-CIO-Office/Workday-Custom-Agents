@@ -102,7 +102,7 @@ function Deploy-WorkdayApp {
     # VAIHE 3: Promote
     if (-not $SkipPromote) {
         Write-Step "3/4 Promootaan sovellus tasolle: $PromotionLevel..."
-        $promoteResult = wdcli app promote --level $PromotionLevel 2>&1
+        $promoteResult = wdcli app promote $appRefId --target-promotion-level $PromotionLevel --latest-version 2>&1
         
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "Promote epäonnistui tai sovellus on jo promootattu"
@@ -123,7 +123,7 @@ function Deploy-WorkdayApp {
         $confirmation = Read-Host "`nHaluatko deployata sovelluksen tenanttiisi? (K/E)"
         
         if ($confirmation -eq 'K' -or $confirmation -eq 'k' -or $confirmation -eq 'Y' -or $confirmation -eq 'y') {
-            $deployResult = wdcli app deploy 2>&1
+            $deployResult = wdcli app deploy $appRefId --tenant-alias $TenantAlias --latest-version 2>&1
             
             if ($LASTEXITCODE -ne 0) {
                 Write-Error "Deploy epäonnistui!"
