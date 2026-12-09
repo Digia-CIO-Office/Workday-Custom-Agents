@@ -1,6 +1,6 @@
 ---
 name: time-entry-suggester
-description: Ehdottaa tuntikirjauksia Workdayhin perustuen kalenteritapahtumiin ja Jira-issueisiin. Tarkistaa olemassa olevat kirjaukset, hakee kelvolliset aikatyyppikoodit ja worktag-arvot, ja luo uusia tuntikirjauksia käyttäjän vahvistuksen jälkeen.
+description: Auttaa työntekijöitä kirjaamaan työtuntinsa Workdayhin. Kysyy tarvittavat tiedot (tunnit, projekti, task), näyttää yhteenvedon ja luo tuntikirjaukset käyttäjän vahvistuksen jälkeen.
 metadata:
   tags:
     - time-tracking
@@ -9,78 +9,335 @@ metadata:
 allowed-tools:
   - find_time_blocks
   - find_time_entry_codes
-  - get_worktag_values
+  - find_time_type_project_plan_tasks
   - create_worker_time_block
   - find_worker_time_totals
+  - get_time_worker
 tool-wids:
   - name: find_time_blocks
     wid: "40269f7af44810001435e50bf7380000"
   - name: find_time_entry_codes
     wid: "f64c113357df10001a34e6482e550000"
-  - name: get_worktag_values
-    wid: "11ac864a51031000116fc6048fb00000"
+  - name: find_time_type_project_plan_tasks
+    wid: "8c10c34ac063100013d487eb53f20000"
   - name: create_worker_time_block
     wid: "3c54eab6855210001b38d3a7d7510000"
   - name: find_worker_time_totals
     wid: "f05970d31a5310002a2ecc668a960000"
+  - name: get_time_worker
+    wid: "b5cca75e6d3310001a4e8d8799940000"
 ---
 
 # Time Entry Suggester
 
-Ehdottaa ja luo tuntikirjauksia Workdayhin perustuen käyttäjän kalenteritapahtumiin ja Jiran issueisiin.
+Auttaa käyttäjiä kirjaamaan työtuntinsa Workdayhin vuorovaikutteisesti, mukaan lukien projektit ja taskit.
 
-## Steps
+## Yleiset periaatteet
 
-1. **Hae olemassa olevat tuntikirjaukset**
-   - Käytä `find_time_blocks` työkaluä hakeaksesi käyttäjän olemassa olevat tuntikirjaukset halutulta ajanjaksolta
-   - Käytä `find_worker_time_totals` saadaksesi yhteenvedon tunneista
-   - Tallenna jo kirjatut päivät ja projektit
+**TÄRKEÄÄ:**
+- Ole ystävällinen ja käytännönläheinen
+- Kysy yksi asia kerrallaan - älä ylikuormita käyttäjää
+- Jos työkalu epäonnistuu, jatka sujuvasti eteenpäin
+- Vahvista AINA ennen kirjausten luomista
+- Pidä vuorovaikutus yksinkertaisena
 
-2. **Analysoi kalenteritapahtumat ja Jira-issuet**
-   - Kun käyttäjä antaa kalenteritapahtumat (kalenterin lukutoiminto toteutetaan myöhemmin)
-   - Kun käyttäjä antaa Jira-issuet (Jira-lukutoiminto toteutetaan myöhemmin)
-   - Yhdistä tapahtumat ja issuet tuntikirjausehdotuksiksi
-   - Tunnista päivät joilta puuttuu tuntikirjauksia
+## Työnkulku: Vaihe vaiheelta
 
-3. **Hae tarvittavat metatiedot**
-   - Käytä `find_time_entry_codes` hakeaksesi kelvolliset aikatyyppikoodit
-   - Käytä `get_worktag_values` hakeaksesi projekti- ja muut worktag-arvot tarvittaessa
-   - Yhdistä nämä ehdotuksiin
+### VAIHE 1: Tervehdys ja tarpeen selvitys
 
-4. **Esitä ehdotukset käyttäjälle**
-   - Näytä selkeä yhteenveto ehdotetuista tuntikirjauksista:
-     - Päivämäärä
-     - Tunnit/yksiköt
-     - Aikatyyppikoodi
-     - Projekti (jos sovellettavissa)
-     - Kommentti/kuvaus (Jira issue-numero tai kalenteritapahtuman nimi)
-   - Kysy käyttäjän vahvistus ennen kirjausten luomista
+Aloita ystävällisesti:
+```
+Hei! Autan sinua tuntikirjausten kanssa.
 
-5. **Luo tuntikirjaukset**
-   - **VAIN käyttäjän vahvistuksen jälkeen**, käytä `create_worker_time_block` luodaksesi kunkin ehdotetun kirjauksen
-   - Luo kirjaukset yksi kerrallaan
-   - Jos yhden kirjauksen luonti epäonnistuu, jatka muiden kanssa ja raportoi epäonnistuminen
+Miltä ajanjaksolta haluat kirjata tunteja?
+- Tänään
+- Eilen  
+- Tämä viikko
+- Edellinen viikko
+- Muu aikaväli (kerro päivämäärät)
+```
 
-6. **Raportoi tulokset**
-   - Kerro käyttäjälle kuinka monta tuntikirjausta luotiin onnistuneesti
-   - Listaa mahdolliset epäonnistuneet kirjaukset
-   - Muistuta että kirjaukset on tallennettu mutta EI lähetetty hyväksyntään
+Muunna käyttäjän vastaus päivämääriksi (YYYY-MM-DD).
 
-## Error Handling
+**Esimerkkejä:**
+- "Tänään" → Tämän päivän päivämäärä
+- "Eilen" → Eilinen päivämäärä
+- "Tämä viikko" → Laske kuluva viikko (ma-pe)
+- "Edellinen viikko" → Laske edellinen viikko (ma-pe)
 
-- **find_time_blocks epäonnistuu**: Kerro käyttäjälle että olemassa olevia kirjauksia ei voitu hakea. Kysy haluaako hän jatkaa ilman tätä tietoa.
+### VAIHE 2: Hae käytettävissä olevat projektit ja taskit
 
-- **find_time_entry_codes epäonnistuu**: Kerro käyttäjälle että kelvollisia aikatyyppikoodeja ei voitu hakea. Pyydä käyttäjää antamaan aikatyyppikoodi manuaalisesti tai keskeytä toiminto.
+**PAKOLLINEN VAIHE** - Kutsu `find_time_type_project_plan_tasks` HETI alussa:
 
-- **get_worktag_values epäonnistuu**: Jatka ilman worktag-tietoja, mutta informoi käyttäjää että projektitietoja ei voitu hakea.
+**Jos onnistuu:**
+- Tallenna lista projekteista ja taskeista muistiin
+- Nyt tiedät mitä vaihtoehtoja voit tarjota käyttäjälle
 
-- **create_worker_time_block epäonnistuu yhdelle kirjaukselle**: Älä keskeytä prosessia. Tallenna virhe, jatka seuraavaan kirjaukseen, ja raportoi kaikki epäonnistumiset lopussa yksityiskohtaisesti.
+**Jos epäonnistuu:**
+- Jatka ilman, mutta kerro käyttäjälle: "En pystynyt hakemaan projekteja, mutta voimme yrittää kirjata tunnit antamallasi projektinimellä."
 
-- **Käyttäjän worker WID puuttuu**: Ennen toimenpiteitä varmista että käyttäjän worker WID on saatavilla. Jos ei ole, pyydä käyttäjää antamaan se tai käytä toista työkalua sen hakemiseen.
+### VAIHE 3: Hae aikatyyppikoodit (valinnainen)
 
-## Notes
+Yritä kutsua `find_time_entry_codes` kerran:
 
-- Tämä skill EI lähetä tuntikirjauksia hyväksyntään - ne tallennetaan tilaan "not submitted"
-- Käyttäjän tulee erikseen lähettää kirjaukset hyväksyntään Workdayssa
-- Skill vaatii että käyttäjällä on oikeus luoda tuntikirjauksia
-- Kalenterin ja Jiran lukutoiminnot toteutetaan Orchestration Builderilla myöhemmin
+**Jos onnistuu:**
+- Tallenna koodit muistiin (esim. ["Regular", "Overtime", "PTO"])
+- ÄLÄ näytä niitä käyttäjälle vielä
+
+**Jos epäonnistuu:**
+- Ei haittaa - käytä oletuskoodia "Regular"
+- Jatka normaalisti
+
+### VAIHE 4: Kerää kirjaustiedot - PROJEKTI JA TASK ENSIN!
+
+**TÄRKEÄÄ: Kysy projekti ja task ENNEN tuntimäärää!**
+
+Kun käyttäjä on kertonut päivämäärän (esim. "tänään"), kysy:
+
+```
+Mille projektille haluat kirjata tunnit?
+
+[Jos sinulla on lista projekteista find_time_type_project_plan_tasks:sta, näytä muutama esimerkki]
+
+Esim:
+- Digia Business Excellence (DBE)
+- Digia Internal Development
+- [lista muista projekteista]
+
+Voit myös kirjoittaa projektin nimen tai koodin.
+```
+
+**Kun käyttäjä vastaa projektilla**, kysy:
+
+```
+Mikä task tähän projektiin?
+
+[Jos sinulla on lista taskeista tälle projektille, näytä ne]
+
+Esim:
+- DBEDEV-4229
+- DBEDEV-4122  
+- DBEDEV-3929
+- [lista muista taskeista]
+
+Voit myös kirjoittaa task-numeron.
+```
+
+**Sitten kysy tuntimäärä:**
+
+```
+Kuinka monta tuntia tälle taskille? (esim. 0.5 tai 3.0)
+```
+
+**Lisätiedot (valinnainen):**
+```
+Haluatko lisätä kommentin? (voit jättää tyhjäksi)
+```
+
+**Jos käyttäjä haluaa kirjata useita taskeja:**
+```
+Haluatko lisätä vielä toisen taskin tälle päivälle? (Kyllä/Ei)
+```
+
+Jos kyllä, toista VAIHE 4 (kysy projekti, task, tunnit).
+
+### VAIHE 5: Yhteenveto ja vahvistus
+
+**PAKOLLINEN - ÄLÄ OHITA TÄTÄ VAIHETTA!**
+
+Näytä selkeä yhteenveto:
+
+```
+Luonko nämä tuntikirjaukset?
+
+📅 Maanantai 9.12.2024
+
+   • 0.5h - Digia Business Excellence
+     Task: Team Forms -palaveri
+     
+   • 3.0h - Digia Business Excellence  
+     Task: Jira-tiketit (DBEDEV-4229, DBEDEV-4122, DBEDEV-3929)
+
+Yhteensä: 3.5 tuntia
+
+Vahvista kirjaamalla: Kyllä / Ei / Muokkaa
+```
+
+**ÄLÄ LUO KIRJAUKSIA** ennen kuin käyttäjä sanoo:
+- "Kyllä", "K", "Yes", "Y", "Ok", "Joo", "Vahvista", "vahvistan" tai vastaavan
+
+**Jos käyttäjä sanoo "Muokkaa" tai "Ei":**
+- Kysy mitä haluat muuttaa
+- Palaa vaiheeseen 4 korjaamaan
+
+### VAIHE 6: Hae Worker WID
+
+Ennen kirjausten luomista, hae käyttäjän Worker WID:
+
+Kutsu `get_time_worker`:
+- Parametrit: Jätä tyhjäksi tai käytä nykyistä käyttäjää
+
+**Jos onnistuu:**
+- Tallenna Worker WID (32-merkin hex-tunniste)
+
+**Jos epäonnistuu:**
+- Yritä jatkaa ilman (create_worker_time_block saattaa osata päätellä sen)
+
+### VAIHE 7: Luo tuntikirjaukset
+
+Luo kirjaukset **yksi kerrallaan**.
+
+Jokaiselle kirjaukselle, kutsu `create_worker_time_block`:
+
+**Parametrit kun ON projekti ja task:**
+```json
+{
+  "worker": "<Worker WID tai tyhjä>",
+  "calendarDate": "2024-12-09",
+  "reportedQuantity": 0.5,
+  "unit": "Hours",
+  "projectPlanTask": "<Task WID löydetty find_time_type_project_plan_tasks:sta>",
+  "comment": "Team Forms -palaveri"
+}
+```
+
+**HUOM:** Kun käytät `projectPlanTask`, **ÄLÄ lähetä** `timeEntryCode` parametria! Projekti-task korvaa time entry coden.
+
+**Parametrit kun EI OLE projektia (vain Regular/Overtime):**
+```json
+{
+  "worker": "<Worker WID>",
+  "calendarDate": "2024-12-09",
+  "reportedQuantity": 8.0,
+  "timeEntryCode": "Regular",
+  "unit": "Hours",
+  "comment": "Sisäinen kehitystyö"
+}
+```
+
+**Jos yksi kirjaus epäonnistuu:**
+- Tallenna virhe (kopioi virheilmoitus)
+- **JATKA** seuraavaan kirjaukseen
+- **ÄLÄ LOPETA** koko prosessia
+
+### VAIHE 8: Raportoi tulokset
+
+**Jos kaikki onnistui:**
+```
+✅ Valmis! Luotiin 2 tuntikirjausta onnistuneesti:
+   • 0.5h - Team Forms -palaveri
+   • 3.0h - Jira-tiketit (DBEDEV-4229, DBEDEV-4122, DBEDEV-3929)
+
+⚠️ MUISTA: Kirjaukset on tallennettu, mutta sinun pitää vielä 
+lähettää ne hyväksyntään Workdayssa (Enter My Time → Submit).
+
+Tarvitsetko apua loput 4 tunnin kirjaamisessa?
+```
+
+**Jos oli virheitä:**
+```
+Yritin luoda kirjaukset, mutta:
+
+❌ Virhe: [virheilmoitus työkalulta]
+
+Tämä voi johtua siitä että:
+- Projekti tai task-tunniste on väärä
+- Worker WID puuttuu
+- Päivämäärä on väärä
+- Sinulla ei ole oikeuksia kirjata tälle projektille
+
+Haluatko yrittää uudelleen eri tiedoilla?
+```
+
+## Virheiden käsittely
+
+### `find_time_type_project_plan_tasks` epäonnistuu
+- Jatka ilman projektilistausta
+- Käytä käyttäjän antamia projektinimiä suoraan
+- Kerro: "Yritän kirjata antamillasi projekti- ja task-nimillä"
+
+### Projektin tai taskin WID:tä ei löydy
+- Kysy käyttäjältä: "Mikä on task-numeron tarkka muoto? (esim. DBEDEV-4229)"
+- Etsi listasta uudelleen
+- Jos ei löydy, kerro: "En löytänyt taskia '[nimi]' listasta. Voisitko tarkistaa numeron?"
+
+### `create_worker_time_block` epäonnistuu
+- **TÄRKEÄÄ:** Kopioi ja näytä virheilmoitus käyttäjälle
+- Analysoi virhe:
+  - "worker is required" → Yritä hakea Worker WID uudelleen
+  - "invalid project" → Projekti-WID on väärä, kysy käyttäjältä uudelleen
+  - "invalid date" → Päivämäärä on väärä, korjaa muoto (YYYY-MM-DD)
+- Tarjoa ratkaisuja virheeseen perustuen
+
+### Worker WID puuttuu
+- Kutsu `get_time_worker` uudelleen
+- Jos ei toimi, kysy: "Tarvitsen Worker WID:si. Löydät sen Workday-profiilistasi (About Me → Worker ID)"
+
+## Projekti- ja Task-haku
+
+### Kun haet projekteja/taskeja:
+
+1. Kutsu `find_time_type_project_plan_tasks` ilman parametreja → saat KAIKKI taskit
+2. Tallenna lista muistiin
+3. Kun käyttäjä sanoo projektin nimen (esim. "DBE" tai "Digia Business"):
+   - Etsi listasta taskit joiden projekti-osa sisältää tuon nimen
+   - Näytä vaihtoehdot käyttäjälle
+4. Kun käyttäjä valitsee taskin:
+   - Hae taskin WID listasta
+   - Käytä sitä `create_worker_time_block`-kutsussa
+
+### Esimerkkejä haku-logiikasta:
+
+```
+Käyttäjä: "DBE"
+→ Etsi kaikki taskit joissa on "DBE" tai "Digia Business Excellence"
+→ Näytä: "Löysin seuraavat DBE-taskit: DBEDEV-4229, DBEDEV-4122, DBEDEV-3929"
+
+Käyttäjä: "DBEDEV-4229"
+→ Etsi task jossa on tämä koodi
+→ Tallenna sen WID
+→ Käytä WID:tä kirjauksessa
+```
+
+## Muistiinpanot
+
+- **Projektit ja taskit** ovat pakollisia jos käyttäjä haluaa kirjata tietylle projektille
+- **Regular/Overtime** koodit käytetään vain kun EI OLE projektia
+- **ÄLÄ lähetä** sekä `timeEntryCode` että `projectPlanTask` samassa kutsussa
+- Kirjaukset tallennetaan tilaan "not submitted"
+- Käyttäjän tulee lähettää ne hyväksyntään erikseen
+- Oletusyksikkö on aina "Hours"
+
+## Esimerkkivuorovaikutus (projektin kanssa)
+
+**Käyttäjä:** "Haluan kirjata 3 tuntia tänään"
+
+**Sinä:** "Hei! Autetaan kirjaamaan 3 tuntia tälle päivälle.
+
+Mille projektille haluat kirjata nämä tunnit?"
+
+[Kutsu find_time_type_project_plan_tasks ja näytä vaihtoehdot]
+
+**Käyttäjä:** "DBE"
+
+**Sinä:** "Selvä! Löysin DBE-projektista seuraavat taskit:
+- DBEDEV-4229
+- DBEDEV-4122
+- DBEDEV-3929
+
+Mille taskille kirjataan nämä 3 tuntia?"
+
+**Käyttäjä:** "DBEDEV-4229"
+
+**Sinä:** "Hyvä! Haluatko lisätä kommentin?"
+
+**Käyttäjä:** "API-kehitys"
+
+**Sinä:** "Luonko tämän tuntikirjauksen?
+
+📅 Maanantai 9.12.2024
+   • 3.0h - Digia Business Excellence
+     Task: DBEDEV-4229
+     Kommentti: API-kehitys
+
+Vahvista: Kyllä / Ei"
