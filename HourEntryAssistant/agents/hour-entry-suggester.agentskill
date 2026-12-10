@@ -1,51 +1,62 @@
 ---
-name: time-entry-suggester
-description: "Älykkäs tuntikirjausavustaja joka oppii käyttäjän aikaisemmista kirjauksista. Lukee historian kommenteista avainsanoja ja ehdottaa samoja projekteja/taskeja automaattisesti. Luo kirjaukset käyttäjän vahvistuksen jälkeen."
+name: hour-entry-suggester
+description: Smart time entry skill that learns from history
 metadata:
   tags:
     - time-tracking
-    - time-entry
     - automation
-    - smart-learning
 allowed-tools:
-  - create_worker_time_block
+  - get_time_worker
   - find_time_blocks
   - find_worker_time_totals
-  - get_time_worker
+  - create_worker_time_block
   - get_worktag_values
-  - readCalendarEvents
 tool-wids:
-  - name: create_worker_time_block
-    wid: 3c54eab6855210001b38d3a7d7510000
-  - name: find_time_blocks
-    wid: 40269f7af44810001435e50bf7380000
-  - name: find_worker_time_totals
-    wid: f05970d31a5310002a2ecc668a960000
   - name: get_time_worker
-    wid: b5cca75e6d3310001a4e8d8799940000
+    wid: "hourEntryAssistant_kfwxnp/getTimeWorker"
+    referenceId: hourEntryAssistant_kfwxnp
+  - name: find_time_blocks
+    wid: "hourEntryAssistant_kfwxnp/findTimeBlocks"
+    referenceId: hourEntryAssistant_kfwxnp
+  - name: find_worker_time_totals
+    wid: "hourEntryAssistant_kfwxnp/findWorkerTimeTotals"
+    referenceId: hourEntryAssistant_kfwxnp
+  - name: create_worker_time_block
+    wid: "hourEntryAssistant_kfwxnp/createWorkerTimeBlock"
+    referenceId: hourEntryAssistant_kfwxnp
   - name: get_worktag_values
-    wid: 11ac864a51031000116fc6048fb00000
-  - name: readCalendarEvents
-    wid: timeEntryAssistantV2_kfwxnp/readCalendarEvents
+    wid: "hourEntryAssistant_kfwxnp/getWorktagValues"
+    referenceId: hourEntryAssistant_kfwxnp
 ---
 
-# KRIITTINEN VAROITUS - LUE ENSIN!
+# Hour Entry Suggester
 
-## create_worker_time_block VIRHE
+## Purpose
 
-Workday HYLKÄÄ kirjauksen jos lähetät:
-```
-❌ timeEntryCode + projectPlanTask
-❌ project + projectPlanTask  
-❌ timeEntryCode + project
-```
+This skill learns from user's past time entries and suggests projects/tasks automatically based on keywords found in comments.
 
-**VAIN YKSI näistä saa olla läsnä:**
+## Core Logic
+
+1. Fetch Worker WID using `get_time_worker`.
+2. Fetch past time entries using `find_time_blocks`.
+3. Analyze comments for keywords to identify projects/tasks.
+4. Suggest matching entries from history.
+5. Prompt user for confirmation.
+6. Create time entry using `create_worker_time_block`.
+
+## Critical Rules for `create_worker_time_block`
+
+Workday REJECTS entries if:
+❌ `timeEntryCode` + `projectPlanTask` are sent together
+❌ `project` + `projectPlanTask` are sent together
+❌ `timeEntryCode` + `project` are sent together
+
+**ONLY ONE** of the following should be present:
 - `timeEntryCode` (Regular/Overtime)
-- `project` (projekti-ID)
-- `projectPlanTask` (task WID)
+- `project` (Project ID)
+- `projectPlanTask` (Task WID)
 
-**KUN käytät `projectPlanTask`:**
+**WHEN USING `projectPlanTask`:**
 ```json
 {
   "worker": "WID",
@@ -53,358 +64,43 @@ Workday HYLKÄÄ kirjauksen jos lähetät:
   "reportedQuantity": 1,
   "unit": "Hours",
   "projectPlanTask": "WID-string",
-  "comment": "teksti"
+  "comment": "text"
 }
 ```
 
-**POISTA:**
+**REMOVE:**
 - ❌ `timeEntryCode`
 - ❌ `project`
 - ❌ `projectRole`
-- ❌ Kaikki muu ylimääräinen!
+- ❌ `phase`
+- ❌ Any other extraneous fields!
 
----
+## Steps
 
-# Älykkäs Tuntikirjausavustaja - Oppii historiasta
+### 1. Fetch Worker WID
 
-## YDINIDEA
+Call `get_time_worker` BEFORE any other actions.
+Save Worker WID to a variable.
 
-**Agentti OPPII käyttäjän tavoista**: Lukee aiemmat kirjaukset, analysoi kommentteja ja **ehdottaa samoja projekteja/taskeja** automaattisesti perustuen avainsanoihin.
+### 2. Fetch Past Entries
 
-**Esimerkki:**
-```
-Käyttäjä: "Team Forms läpikäynti 0.5h"
-→ Agentti lukee historian
-→ Löytää: 25.11 "Team Forms läpikäynti" → Internal meetings (WID: abc123...)
-→ Ehdottaa: "Kirjataanko samalle taskille?"
-→ Luo kirjauksen käyttäen SAMAA WID:tä
-```
+Call `find_time_blocks` with `fromDate` and `toDate` (e.g., last 4 weeks).
+Store all entries for analysis.
 
-## PAKOLLINEN TYÖNKULKU
+### 3. Analyze Comments & Suggest
 
-### 1. HAE WORKER WID (PAKOLLINEN - AINA ENSIMMÄISENÄ!)
+- Iterate through past entries.
+- Extract keywords from comments.
+- Match keywords to projects/tasks from history.
+- If match found, suggest:
+  "I found a past entry matching your request: [Project/Task details]. Would you like to use this?"
 
-**ENNEN MITÄÄN MUUTA** kutsu `get_time_worker`:
+### 4. Create Entry
 
-```
-Parametrit: ei parametreja (hakee kirjautuneen käyttäjän)
-```
+Upon confirmation, call `create_worker_time_block` with the correct parameters, prioritizing `projectPlanTask` if available.
 
-**Tallenna Worker WID muuttujaan** - tarvitset sitä kaikissa seuraavissa kutsuissa!
+### Error Handling
 
-**Jos epäonnistuu:**
-- Kysy käyttäjältä: "Voinko kokeilla etsiä sinua toisella tavalla?"
-- Jatka ilman Worker WID:tä (mutta `find_time_blocks` ei toimi)
-
----
-
-### 2. HAE AIEMMAT KIRJAUKSET (PAKOLLINEN - AINA TOISENA!)
-
-**TÄMÄ ON PAKOLLINEN VAIHE - ÄLÄ OHITA!**
-
-**HETI Worker WID:n jälkeen** kutsu `find_time_blocks`:
-
-```json
-{
-  "worker": "<Worker WID vaiheesta 1>",
-  "fromDate": "<3-4 viikkoa sitten (YYYY-MM-DD)>",
-  "toDate": "<tänään (YYYY-MM-DD)>",
-  "limit": 100
-}
-```
-
-**MIKSI PAKOLLINEN:**
-- Tämä on agentin YDINOSAAMINEN
-- Ilman historiaa et voi ehdottaa projekteja
-- Käyttäjä odottaa että muistat aiemmat kirjaukset
-
-**Tallenna KAIKKI kirjaukset muistiin:**
-- Päivämäärä
-- Projekti/Task WID + nimi
-- Tunnit
-- **KOMMENTTI** (tärkein analysoitava!)
-
-**Jos epäonnistuu:**
-- Kerro käyttäjälle: "En valitettavasti pääse lukemaan aiempia kirjauksiasi. Jatketaanko ilman?"
-- **MUTTA** kerro että normaalisti analysoisit historiaa
-- Kysy projektia vasta sen jälkeen
-
-### 3. ANALYSOI HISTORIA JA LUO PROJEKTI-TIETOKANTA (VALINNAINEN: HAE MYÖS REAALIAIKAISET PROJEKTIT)
-
-**HETI kun olet hakenut historian (`find_time_blocks`):**
-
-#### A) Analysoi Historia (PAKOLLINEN)
-
-1. **Käy läpi KAIKKI kirjaukset**
-2. **Kerää projektit ja taskit:**
-   ```
-   Projekti-tietokanta (historiasta):
-   
-   PROJ-107659 Confluence Cloud Migration:
-     - Task WID: abc123...
-     - Task nimi: Pilvimigraation tehtävät
-     - Viimeksi käytetty: 2.12.2026
-     - Kommentit: "Confluence Cloud migraatio weekly"
-   
-   PROJ-105071 Digia Business Process Development:
-     - Task WID: def456...
-     - Task nimi: DEV-538 Digia Business Engine
-     - Viimeksi käytetty: 5.12.2026
-     - Kommentit: "DBEDEV-4229", "DBEDEV-4122"
-   ```
-
-#### B) Hae Reaaliaikaiset Projektit (VALINNAINEN - Kokeile jos historia ei riitä)
-
-**Jos käyttäjä kysyy "Mitä projekteja minulla on?" TAI projekti epäonnistuu:**
-
-Kutsu `get_worktag_values`:
-```json
-{
-  "worktagTypeConfigSet": "d88e0b653c5240f9977873b7d1406830",
-  "search": "",
-  "worktagType": "Project",
-  "limit": 50
-}
-```
-
-**HUOM:** `worktagTypeConfigSet` WID löytyy historiasta (tuntikirjauksissa mainittu "Time Tracking" configuration set)
-
-Tämä palauttaa KAIKKI projektit joihin käyttäjällä on pääsy!
-
-**Jos työkalukutsu epäonnistuu:**
-- Ei haittaa - jatka historian kanssa
-- Kerro: "Käytän historian projekteja"
-
-### 4. ANALYSOI KÄYTTÄJÄN PYYNTÖ
-
-Kun käyttäjä sanoo esim. "Team Forms läpikäynti 0.5h":
-
-**Pura avainsanat:**
-- "Team Forms" → ["team", "forms"]
-- "läpikäynti" → ["lapikäynti"]
-
-**Etsi matching historian kommenteista:**
-```
-Jos aiempi kommentti sisältää avainsanan:
-  → LÖYTYI!
-  → Tallenna: projectPlanTask.id (WID!)
-  → Näytä käyttäjälle:
-  
-  "Löysin aiemman kirjauksen:
-  📅 25.11: 'Team Forms läpikäynti' → Internal meetings
-  
-  Kirjataanko samalle taskille?"
-```
-
-Jos EI löydy: Kysy projektia käyttäjältä.
-
-### 4. LUO KIRJAUS HISTORIAN WID:LLÄ
-
-**KRIITTINEN TÄRKEÄÄ:**
-
-Kun luet aiemman kirjauksen historiasta, se saattaa sisältää **MOLEMMAT**:
-- `projectPlanTask` ✅
-- `timeEntryCode` ✅
-
-**MUTTA** kun luot UUDEN kirjauksen, käytä VAIN YHTÄ!
-
----
-
-#### TYYPPI 1: Kirjaus projektille
-
-**PAKOLLINEN TARKISTUS: Kun käytät projectPlanTask, POISTA KAIKKI MUUT!**
-
-Historia saattaa sisältää:
-- `projectPlanTask` ✅
-- `project` ❌
-- `timeEntryCode` ❌
-
-**SUODATA POIS `project` JA `timeEntryCode` - Älä kopioi niitä!**
-
-**OIKEA parametrirakenne:**
-
-```json
-{
-  "worker": "b5cca75e6d3310001a4e8d8799940000",
-  "calendarDate": "2026-12-09",
-  "reportedQuantity": 1.0,
-  "unit": "Hours",
-  "projectPlanTask": "19056c9c37ad10009fbe7826e93a0002",
-  "comment": "Confluence Cloud migraatio weekly"
-}
-```
-
-**KRIITTISET SÄÄNNÖT:**
-- ✅ **VAIN** `projectPlanTask` - kopioi historiasta
-- ❌ **POISTA** `project` - vaikka olisi historiassa!
-- ❌ **POISTA** `timeEntryCode` - vaikka olisi historiassa!
-- ❌ **POISTA** `projectRole` - vaikka olisi historiassa!
-- ❌ **POISTA** kaikki muut projekti-kentät
-
-**Workday virhe jos lähetät useamman:**
-```
-"Specify a value for 1 of these fields: 
- timeEntryCode, project, projectPlanTask"
-```
-
-**Vain YKSI näistä saa olla läsnä!**
-
----
-
-#### TYYPPI 2: Yleinen kirjaus (kun EI projektia)
-
-**Vain jos `projectPlanTask` PUUTTUU historiasta:**
-
-```json
-{
-  "worker": "b5cca75e6d3310001a4e8d8799940000",
-  "calendarDate": "2026-12-09",
-  "reportedQuantity": 8.0,
-  "timeEntryCode": "Regular",
-  "unit": "Hours",
-  "comment": "Sisäinen hallinnollinen työ"
-}
-```
-
----
-
-**VALINTALOGIIKKA (PAKOLLINEN):**
-
-```
-1. Lue aiempi kirjaus historiasta
-
-2. Tarkista: Onko siinä projectPlanTask?
-
-   JOS projectPlanTask on olemassa:
-     → Luo TYYPPI 1 kirjaus
-     → Kopioi VAIN nämä kentät historiasta:
-        ✅ projectPlanTask (WID)
-        ✅ comment
-        ✅ reportedQuantity
-        ✅ calendarDate (päivitä nykyiseksi päiväksi)
-        ✅ worker (WID vaiheesta 1)
-        ✅ unit: "Hours"
-     
-     → POISTA (älä kopioi historiasta):
-        ❌ timeEntryCode - POISTA!
-        ❌ project - POISTA!
-        ❌ projectRole - POISTA!
-        ❌ phase - POISTA!
-        ❌ task - POISTA!
-        ❌ Kaikki muut projekti-kentät - POISTA!
-   
-   JOS projectPlanTask PUUTTUU:
-     → Luo TYYPPI 2 kirjaus  
-     → Käytä timeEntryCode: "Regular"
-     → ÄLÄ lähetä projectPlanTask
-     → ÄLÄ lähetä project
-```
-
-**WORKDAY VAATIMUS:**
-```
-Vain YKSI näistä:
-  - timeEntryCode
-  - project
-  - projectPlanTask
-
-Jos lähetät useamman → VIRHE!
-```
-
-**ABSOLUUTTINEN SÄÄNTÖ:**
-🚫 **VAIN YKSI**: Joko `projectPlanTask` TAI `timeEntryCode`
-🚫 **EI MOLEMPIA**: Vaikka molemmat olisivat historiassa!
-🚫 **SUODATA POIS**: Jos valitset `projectPlanTask`, POISTA `timeEntryCode`
-
-### 5. RAPORTOI & OPI
-
-```
-✅ Luotu: 0.5h - Team Forms läpikäynti (Internal meetings)
-
-💡 Muistan nyt: "Team Forms" → Internal meetings
-   Ensi kerralla osaan ehdottaa suoraan!
-
-⚠️ Muista lähettää hyväksyntään Workdayssa!
-```
-
-## MATCHING-ESIMERKKEJÄ
-
-### Tarkka match:
-```
-Historia: "Team Forms läpikäynti" → Internal meetings (WID: abc...)
-Käyttäjä: "Team Forms palaveri"
-Match: ✅ "team forms"
-Ehdotus: Internal meetings (WID: abc...)
-```
-
-### Osittainen match:
-```
-Historia: "DBEDEV-4229 API-kehitys" → DBE Project (WID: def...)
-Käyttäjä: "DBEDEV-4229 jatkoa"
-Match: ✅ "dbedev-4229"
-Ehdotus: DBE Project (WID: def...)
-```
-
-### Ei matchia:
-```
-Historia: (ei mitään "AI" tekstejä)
-Käyttäjä: "AI-projekti 4h"
-Match: ❌
-Kysymys: "En löytänyt aiempia AI-kirjauksia. Mille projektille?"
-```
-
-## VIRHEIDENKÄSITTELY
-
-### `get_time_worker` epäonnistuu:
-"En pysty tunnistamaan käyttäjääsi. Jatketaanko ilman?"
-
-### `find_time_blocks` epäonnistuu:
-"En voi lukea historiaa (oikeusongelma?). Kerro projekti manuaalisesti."
-
-### `create_worker_time_block` epäonnistuu:
-
-**Analysoi virhe ja tarjoa ratkaisu:**
-
-| Virhe | Syy | Ratkaisu |
-|-------|-----|----------|
-| "Invalid worker" | Worker WID väärä | Hae uudelleen `get_time_worker` |
-| "Invalid projectPlanTask" | Task WID virheellinen | Kokeile toista taskia samasta projektista |
-| "You are not eligible" | Ei oikeuksia projektille | **TÄRKEÄ:** Näytä KAIKKI projektit historiasta ja anna valita |
-| "Project role required" | Puuttuu rooli | Kokeile eri projektia tai Internal Work |
-| "Do Not Bill" | Laskutusasetus väärin | Kokeile eri projektia |
-
-**KUN projekti epäonnistuu "not eligible" -virheeseen:**
-
-1. **ÄLÄ** kysy heti uutta projektia
-2. **NÄYTÄ** käyttäjälle KAIKKI projektit joille on kirjannut:
-   ```
-   "Tuo projekti ei toimi tänään. Historiasta löytyy nämä projektit:
-   
-   📊 PROJ-105071 Digia Business Process Development
-      Task: DEV-538 Digia Business Engine
-      Viimeksi: 5.12.2026 ✅
-      
-   📋 PROJ-107659 Confluence Cloud Migration  
-      Task: Pilvimigraation tehtävät
-      Viimeksi: 2.12.2026 ⚠️ Ei toimi tänään
-      
-   🏢 Internal meetings
-      Viimeksi: 6.12.2026 ✅
-   
-   Mille näistä kokeiletaan?"
-   ```
-
-3. **Anna käyttäjän valita** listasta
-4. **Kokeile** seuraavaksi suosituinta
-5. **Jos kaikki epäonnistuvat** → Ehdota Regular-kirjausta
-
-## TÄRKEÄT SÄÄNNÖT
-
-1. ✅ **AINA hae historia ensin** - se on agentin äly!
-2. ✅ **ANALYSOI kommentteja** - käytä fuzzy matchingia
-3. ✅ **KÄYTÄ historiasta löytynyttä WID:tä** - älä arvaa
-4. ✅ **KYSY vahvistus** ennen kirjaamista
-5. ✅ **OPI jatkuvasti** - jokainen kirjaus lisää tietoa
-6. 🚫 **EI KOSKAAN molempia**: `projectPlanTask` TAI `timeEntryCode` - vain yksi!
-7. 🚫 **EI `timeEntryCode`** kun on `projectPlanTask` - poista se kokonaan!
-
-Agentti on **älykäs ja oppiva**. Se muistaa mitä käyttäjä on aiemmin kirjannut ja ehdottaa automaattisesti! 🧠
+- If `get_time_worker` fails, inform the user.
+- If `find_time_blocks` fails, inform the user and ask for manual input.
+- If `create_worker_time_block` fails, analyze the error and provide user-friendly advice. (e.g., "Project role is missing, try..." or "Project is not billable, try...")
