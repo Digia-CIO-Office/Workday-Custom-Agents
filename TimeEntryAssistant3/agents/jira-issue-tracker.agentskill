@@ -12,11 +12,11 @@ allowed-tools:
   - read_jira_worklogs
 tool-wids:
   - name: read_jira_issues
-    wid: "timeEntryAssistantV2_kfwxnp/readJiraIssues"
-    referenceId: timeEntryAssistantV2_kfwxnp
+    wid: "timeEntryAssistant3_kfwxnp/readJiraIssues"
+    referenceId: timeEntryAssistant3_kfwxnp
   - name: read_jira_worklogs
-    wid: "timeEntryAssistantV2_kfwxnp/readJiraWorklogs"
-    referenceId: timeEntryAssistantV2_kfwxnp
+    wid: "timeEntryAssistant3_kfwxnp/readJiraWorklogs"
+    referenceId: timeEntryAssistant3_kfwxnp
 ---
 
 # Jira Issue Tracker

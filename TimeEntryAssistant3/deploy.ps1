@@ -16,7 +16,10 @@ param(
     [switch]$SkipDeploy,
     
     [Parameter(Mandatory=$false)]
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    
+    [Parameter(Mandatory=$false)]
+    [switch]$Force
 )
 
 # Värikoodit outputtiin
@@ -149,23 +152,28 @@ function Deploy-WorkdayApp {
     if (-not $SkipDeploy) {
         Write-Step "4/4 Deployataan sovellus tenanttiisi: $TenantAlias..."
         
-        # Kysytään vahvistus ennen deployta
-        $confirmation = Read-Host "`nHaluatko deployata sovelluksen tenanttiisi? (K/E)"
-        
-        if ($confirmation -eq 'K' -or $confirmation -eq 'k' -or $confirmation -eq 'Y' -or $confirmation -eq 'y') {
-            $deployResult = wdcli app deploy $appRefId --tenant-alias $TenantAlias --latest-version 2>&1
+        # Kysytään vahvistus ennen deployta (ellei Force-tilassa)
+        if (-not $Force) {
+            $confirmation = Read-Host "`nHaluatko deployata sovelluksen tenanttiisi? (K/E)"
             
-            if ($LASTEXITCODE -ne 0) {
-                Write-Error "Deploy epäonnistui!"
-                Write-Host $deployResult
-                exit 1
+            if ($confirmation -ne 'K' -and $confirmation -ne 'k' -and $confirmation -ne 'Y' -and $confirmation -ne 'y') {
+                Write-Warning "Deploy peruttu käyttäjän toimesta"
+                exit 0
             }
-            
-            Write-Success "Deploy onnistui!"
         } else {
-            Write-Warning "Deploy peruttu käyttäjän toimesta"
-            exit 0
+            Write-ColorOutput "   Force-tila: Ohitetaan vahvistus" -Color Yellow
         }
+        
+        # Deploy (WDCLI ei tue --force flagia, mutta uudelleendeploy ylikirjoittaa automaattisesti)
+        $deployResult = wdcli app deploy $appRefId --tenant-alias $TenantAlias --latest-version 2>&1
+        
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Deploy epäonnistui!"
+            Write-Host $deployResult
+            exit 1
+        }
+        
+        Write-Success "Deploy onnistui!"
     } else {
         Write-Warning "4/4 Deploy ohitettu (--SkipDeploy)"
     }

@@ -7,11 +7,11 @@ metadata:
     - time-tracking
     - meetings
 allowed-tools:
-  - readCalendarEvents
+  - read_calendar_events
 tool-wids:
-  - name: readCalendarEvents
-    wid: "timeEntryAssistantV2_kfwxnp/readCalendarEvents"
-    referenceId: timeEntryAssistantV2_kfwxnp
+  - name: read_calendar_events
+    wid: "timeEntryAssistant3_kfwxnp/readCalendarEvents"
+    referenceId: timeEntryAssistant3_kfwxnp
     
 ---
 
