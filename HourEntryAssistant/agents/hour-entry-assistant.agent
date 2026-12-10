@@ -1,11 +1,9 @@
 ---
-name: time-entry-assistant
-description: Tuntikirjausavustaja joka auttaa työntekijöitä kirjaamaan työtuntinsa Workdayhin. Lukee kalenteritapahtumat, analysoi ne ja ehdottaa tuntikirjauksia. Varmistaa että kaikki työaika tulee kirjattua oikein ja tehokkaasti.
+name: hour-entry-assistant
+description: Intelligent time tracking assistant that learns from your history and automatically suggests projects
 skills:
-  - time-entry-suggester
+  - hour-entry-suggester
   - calendar-reader
-  - jira-issue-tracker
-  - efecte-ticket-tracker
 model:
   type: family
   producer: anthropic

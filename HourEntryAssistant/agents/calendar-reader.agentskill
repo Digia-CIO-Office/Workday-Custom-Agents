@@ -10,9 +10,7 @@ allowed-tools:
   - read_calendar_events
 tool-wids:
   - name: read_calendar_events
-    wid: "timeEntryAssistantV2_kfwxnp/readCalendarEvents"
-    referenceId: timeEntryAssistantV2_kfwxnp
-    
+    referenceId: hourEntryAssistant_kfwxnp,
 ---
 
 # Kalenterilukija
@@ -31,8 +29,7 @@ Käytä Agent Actionia hakemaan tapahtumat:
 ```json
 {
   "startDate": "2026-12-01",
-  "endDate": "2026-12-07",
-  "includeTypes": ["meeting", "appointment", "blocked"]
+  "endDate": "2026-12-07"
 }
 ```
 

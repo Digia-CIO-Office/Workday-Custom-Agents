@@ -13,11 +13,11 @@ allowed-tools:
   - read_efecte_time_logs
 tool-wids:
   - name: read_efecte_tickets
-    wid: "timeEntryAssistantV2_kfwxnp/readEfecteTickets"
-    referenceId: timeEntryAssistantV2_kfwxnp
+    wid: "hourEntryAssistant_kfwxnp,/readEfecteTickets"
+    referenceId: hourEntryAssistant_kfwxnp,
   - name: read_efecte_time_logs
-    wid: "timeEntryAssistantV2_kfwxnp/readEfecteTimeLogs"
-    referenceId: timeEntryAssistantV2_kfwxnp
+    wid: "hourEntryAssistant_kfwxnp,/readEfecteTimeLogs"
+    referenceId: hourEntryAssistant_kfwxnp,
 ---
 
 # Efecte Ticket Tracker
