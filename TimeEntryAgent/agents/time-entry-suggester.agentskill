@@ -1,6 +1,6 @@
 ---
 name: time-entry-suggester
-description: Älykkäs tuntikirjausavustaja joka oppii käyttäjän aikaisemmista kirjauksista. Lukee historian kommenteista avainsanoja ja ehdottaa samoja projekteja/taskeja automaattisesti. Luo kirjaukset käyttäjän vahvistuksen jälkeen.
+description: "Älykkäs tuntikirjausavustaja joka oppii käyttäjän aikaisemmista kirjauksista. Lukee historian kommenteista avainsanoja ja ehdottaa samoja projekteja/taskeja automaattisesti. Luo kirjaukset käyttäjän vahvistuksen jälkeen."
 metadata:
   tags:
     - time-tracking
@@ -8,22 +8,25 @@ metadata:
     - automation
     - smart-learning
 allowed-tools:
-  - get_time_worker
+  - create_worker_time_block
   - find_time_blocks
   - find_worker_time_totals
-  - create_worker_time_block
+  - get_time_worker
   - get_worktag_values
+  - readCalendarEvents
 tool-wids:
-  - name: get_time_worker
-    wid: "b5cca75e6d3310001a4e8d8799940000"
-  - name: find_time_blocks
-    wid: "40269f7af44810001435e50bf7380000"
-  - name: find_worker_time_totals
-    wid: "f05970d31a5310002a2ecc668a960000"
   - name: create_worker_time_block
-    wid: "3c54eab6855210001b38d3a7d7510000"
+    wid: 3c54eab6855210001b38d3a7d7510000
+  - name: find_time_blocks
+    wid: 40269f7af44810001435e50bf7380000
+  - name: find_worker_time_totals
+    wid: f05970d31a5310002a2ecc668a960000
+  - name: get_time_worker
+    wid: b5cca75e6d3310001a4e8d8799940000
   - name: get_worktag_values
-    wid: "11ac864a51031000116fc6048fb00000"
+    wid: 11ac864a51031000116fc6048fb00000
+  - name: readCalendarEvents
+    wid: timeEntryAssistantV2_kfwxnp/readCalendarEvents
 ---
 
 # KRIITTINEN VAROITUS - LUE ENSIN!

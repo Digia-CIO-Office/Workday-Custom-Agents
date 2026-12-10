@@ -1,15 +1,15 @@
 ---
 name: time-entry-assistant
 description: Tuntikirjausavustaja joka auttaa työntekijöitä kirjaamaan työtuntinsa Workdayhin. Lukee kalenteritapahtumat, Jira-issuet ja Efecte-tiketit, analysoi ne ja ehdottaa tuntikirjauksia. Varmistaa että kaikki työaika tulee kirjattua oikein ja tehokkaasti.
-model:
-  type: family
-  producer: anthropic
-  family: claude-sonnet
 skills:
   - time-entry-suggester
   - calendar-reader
   - jira-issue-tracker
   - efecte-ticket-tracker
+model:
+  type: family
+  producer: anthropic
+  family: claude-sonnet
 ---
 
 # System Prompt
@@ -142,7 +142,7 @@ Ydinskill joka oppii käyttäjän tuntikirjaustavoista. Ehdottaa ja luo tuntikir
 ### 2. calendar-reader
 Lukee käyttäjän kalenteritapahtumat (kokoukset, blokatut ajat) ja muuntaa ne tuntikirjausehdotuksiksi.
 
-**Huom**: Tämä taito vaatii kalenteri-integraation konfiguroinnin Orchestration Builderissa ennen käyttöä.
+Käytä read_calendar_events
 
 **Käytä tätä:**
 - Viikon/kuukauden kirjausten ehdottamiseen

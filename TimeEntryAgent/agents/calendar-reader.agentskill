@@ -1,6 +1,6 @@
 ---
 name: calendar-reader
-description: Lukee käyttäjän kalenteritapahtumat (kokoukset, blokatut ajat) ja muuntaa ne tuntikirjausehdotuksiksi. Tunnistaa työhön liittyvät tapahtumat ja ehdottaa sopivaa projektia/taskia historian perusteella.
+description: "Lukee käyttäjän kalenteritapahtumat (kokoukset, blokatut ajat) ja muuntaa ne tuntikirjausehdotuksiksi. Tunnistaa työhön liittyvät tapahtumat ja ehdottaa sopivaa projektia/taskia historian perusteella."
 metadata:
   tags:
     - calendar
@@ -12,6 +12,7 @@ tool-wids:
   - name: read_calendar_events
     wid: "timeEntryAssistantV2_kfwxnp/readCalendarEvents"
     referenceId: timeEntryAssistantV2_kfwxnp
+    
 ---
 
 # Kalenterilukija
@@ -20,24 +21,11 @@ tool-wids:
 
 Tämä skill lukee käyttäjän kalenteritapahtumat ja tunnistaa työhön liittyvät kokoukset, blokatut ajat ja muut tapahtumat joista voi tehdä tuntikirjauksia.
 
-## HUOMIO: Vaatii Orchestration-integraation
-
-**Tämä skill vaatii kalenteri-integraation konfiguroinnin Orchestration Builderissa.**
-
-**TÄRKEÄ:** Tällä hetkellä `read_calendar_events` Agent Action on placeholder. 
-Integraatio täytyy luoda ennen kuin tätä skilliä voi käyttää:
-
-1. Luo uusi Orchestration `readCalendarEvents.orchestration` Workday App Builderissa
-2. Konfiguroi kalenteri-integraatio (Microsoft 365, Google Calendar, tms.)
-3. Luo endpoint joka hakee kalenteritapahtumat
-4. Rekisteröi Orchestration Agent Actioniksi
-5. Deploy sovellus - Agent Action rekisteröityy automaattisesti
-
 ## Toimintalogiikka
 
 ### 1. HAE KALENTERITAPAHTUMAT
 
-Kun integraatio on konfiguroitu, käytä Agent Actionia hakemaan tapahtumat:
+Käytä Agent Actionia hakemaan tapahtumat:
 
 **Parametrit:**
 ```json

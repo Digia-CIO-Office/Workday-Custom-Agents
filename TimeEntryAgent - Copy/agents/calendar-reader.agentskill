@@ -1,0 +1,246 @@
+---
+name: calendar-reader
+description: Lukee käyttäjän kalenteritapahtumat (kokoukset, blokatut ajat) ja muuntaa ne tuntikirjausehdotuksiksi. Tunnistaa työhön liittyvät tapahtumat ja ehdottaa sopivaa projektia/taskia historian perusteella.
+metadata:
+  tags:
+    - calendar
+    - time-tracking
+    - meetings
+allowed-tools:
+  - read_calendar_events
+tool-wids:
+  - name: read_calendar_events
+    wid: "timeEntryAssistantV2_kfwxnp/readCalendarEvents"
+    referenceId: timeEntryAssistantV2_kfwxnp
+---
+
+# Kalenterilukija
+
+## Tarkoitus
+
+Tämä skill lukee käyttäjän kalenteritapahtumat ja tunnistaa työhön liittyvät kokoukset, blokatut ajat ja muut tapahtumat joista voi tehdä tuntikirjauksia.
+
+## HUOMIO: Vaatii Orchestration-integraation
+
+**Tämä skill vaatii kalenteri-integraation konfiguroinnin Orchestration Builderissa.**
+
+**TÄRKEÄ:** Tällä hetkellä `read_calendar_events` Agent Action on placeholder. 
+Integraatio täytyy luoda ennen kuin tätä skilliä voi käyttää:
+
+1. Luo uusi Orchestration `readCalendarEvents.orchestration` Workday App Builderissa
+2. Konfiguroi kalenteri-integraatio (Microsoft 365, Google Calendar, tms.)
+3. Luo endpoint joka hakee kalenteritapahtumat
+4. Rekisteröi Orchestration Agent Actioniksi
+5. Deploy sovellus - Agent Action rekisteröityy automaattisesti
+
+## Toimintalogiikka
+
+### 1. HAE KALENTERITAPAHTUMAT
+
+Kun integraatio on konfiguroitu, käytä Agent Actionia hakemaan tapahtumat:
+
+**Parametrit:**
+```json
+{
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-07",
+  "includeTypes": ["meeting", "appointment", "blocked"]
+}
+```
+
+**Odotettu vastaus:**
+```json
+{
+  "events": [
+    {
+      "id": "event-123",
+      "title": "Sprint Planning",
+      "start": "2026-12-01T09:00:00Z",
+      "end": "2026-12-01T10:00:00Z",
+      "duration": 1.0,
+      "type": "meeting",
+      "attendees": ["user@company.com", "team@company.com"],
+      "location": "Teams",
+      "description": "Sprint planning for Q4"
+    }
+  ]
+}
+```
+
+### 2. SUODATA JA ANALYSOI TAPAHTUMAT
+
+**Tunnista työhön liittyvät tapahtumat:**
+- ✅ Kokoukset joissa on useita osallistujia
+- ✅ "Deep work" / "Focus time" -blokkaukset
+- ✅ Tapahtumat joissa on projektiviittauksia (esim. "PROJ-123")
+- ❌ Henkilökohtaiset tapahtumat (lounas, lääkäri, jne.)
+- ❌ Vapaa-ajan tapahtumat
+
+**Analysoi tapahtuman otsikko ja kuvaus:**
+```
+Esimerkki 1:
+  Otsikko: "Team Forms Sprint Review"
+  → Avainsanat: ["team", "forms", "sprint", "review"]
+  → Vertaa historiaan
+  → Löytyy: "Team Forms läpikäynti" → Internal meetings
+  → Ehdotus: Internal meetings (1h)
+
+Esimerkki 2:
+  Otsikko: "DBEDEV-4229: API Development"
+  → Avainsanat: ["dbedev-4229", "api"]
+  → Vertaa historiaan
+  → Löytyy: "DBEDEV-4229" → DBE Project (WID: abc...)
+  → Ehdotus: DBE Project (1.5h)
+
+Esimerkki 3:
+  Otsikko: "Confluence Cloud Migration Weekly"
+  → Avainsanat: ["confluence", "cloud", "migration"]
+  → Vertaa historiaan
+  → Löytyy: "Confluence Cloud migraatio" → PROJ-107659
+  → Ehdotus: PROJ-107659 (1h)
+```
+
+### 3. RYHMITTELE PÄIVITTÄIN
+
+**Luo yhteenveto päivittäin:**
+```
+Maanantai 1.12.2026:
+  09:00-10:00 Sprint Planning (1h)
+    → Ehdotus: Internal meetings
+  
+  10:00-12:00 DBEDEV-4229: API Development (2h)
+    → Ehdotus: DBE Project (Task: DEV-538)
+  
+  14:00-15:30 Confluence Migration Review (1.5h)
+    → Ehdotus: PROJ-107659 (Task: Pilvimigraation tehtävät)
+
+Yhteensä: 4.5h
+```
+
+### 4. EHDOTA KIRJAUKSIA
+
+**Näytä selkeä yhteenveto:**
+```
+📅 Kalenterin perusteella ehdotetut tuntikirjaukset (1.-7.12.2026):
+
+Maanantai 1.12:
+  • 1h - Sprint Planning → Internal meetings
+  • 2h - DBEDEV-4229: API Development → DBE Project
+  • 1.5h - Confluence Migration Review → PROJ-107659
+  
+Tiistai 2.12:
+  • 0.5h - Daily standup → Internal meetings
+  • 6h - Focus: Development work → (Mille projektille?)
+  • 1h - Team retrospective → Internal meetings
+
+Keskiviikko 3.12:
+  ...
+
+Yhteensä: 24.5h (3 päivää)
+
+❓ Puuttuvia kirjauksia:
+  - Torstai 4.12: 0h (Oliko vapaapäivä?)
+  - Perjantai 5.12: 0h (Oliko vapaapäivä?)
+
+Luonko nämä kirjaukset? Voit myös muokata yksittäisiä ehdotuksia ensin.
+```
+
+### 5. KYSYMYKSET JA TARKENNUKSET
+
+**Jos projekti epäselvä:**
+```
+"Focus: Development work" -tapahtuma (6h) ei sisällä projektiviittausta.
+Millä projektilla olet työskennellyt tuona päivänä?
+
+Vaihtoehdot historiasta:
+  1. DBE Project (DEV-538)
+  2. PROJ-107659 Confluence Cloud Migration
+  3. Internal Work
+  4. Muu (kerro mikä)
+```
+
+**Jos tunnit eivät täsmää:**
+```
+Kalenterissa yhteensä 24.5h, mutta normaali työviikko on 37.5h.
+
+Puuttuu 13h. Oliko:
+  - Vapaapäivää?
+  - Työtä ilman kalenterimerkintöjä?
+  - Sairaslomaa?
+```
+
+## INTEGRAATION PUUTTUESSA
+
+Jos kalenteri-integraatiota ei ole vielä konfiguroitu:
+
+```
+"Kalenteri-integraatio ei ole vielä käytössä. 
+Voin auttaa tuntikirjauksissa näillä tavoilla:
+
+1. Kerro manuaalisesti mitä olet tehnyt
+2. Käytä Jira-taitoa (jos Jira-integraatio on käytössä)
+3. Käytä time-entry-suggester -taitoa suoraan
+
+Haluatko jatkaa jollain näistä tavoista?"
+```
+
+## YHTEISTYÖ MUIDEN SKILLIEN KANSSA
+
+**Yhdistä kalenterin ja Jiran tiedot:**
+```
+Kalenterissa: "Development work" (6h)
+Jirassa: DBEDEV-4229 (5.5h kirjattu)
+
+Ehdotus: 
+  - DBEDEV-4229: 5.5h (Jirasta)
+  - Internal meetings: 0.5h (erotus)
+```
+
+**Käytä time-entry-suggester -taitoa kirjauksiin:**
+```
+1. Hae kalenteri (tämä skill)
+2. Analysoi ja ehdota projektit (tämä skill)
+3. Kysy vahvistus
+4. Delegoi varsinainen kirjaus time-entry-suggester -taidolle
+```
+
+## TÄRKEÄT SÄÄNNÖT
+
+1. ✅ **Analysoi AINA historian kanssa** - etsi vastaavia projekteja
+2. ✅ **Kysy epäselvissä tapauksissa** - älä arvaa projektia
+3. ✅ **Näytä selkeä yhteenveto** - päivä kerrallaan
+4. ✅ **Tunnista puuttuvat tunnit** - kysy jos ei täsmää
+5. ✅ **Suodata henkilökohtaiset tapahtumat** - vain työhön liittyvät
+6. ❌ **ÄLÄ kirjaa suoraan** - delegoi time-entry-suggester -taidolle
+7. ❌ **ÄLÄ oleta vapaapäiviä** - kysy aina
+
+## VIRHEIDENKÄSITTELY
+
+**Integraatio epäonnistuu:**
+```
+"Kalenteri-integraatio ei vastaa. 
+Kokeillaan uudelleen vai jatketaanko ilman kalenteria?"
+```
+
+**Ei tapahtumia:**
+```
+"Kalenterissa ei ole tapahtumia aikavälillä 1.-7.12.
+Oliko vapaata vai työskenteletkö ilman kalenterimerkintöjä?"
+```
+
+**Autentikointi epäonnistuu:**
+```
+"En pääse käsiksi kalenteriisi. Tarkista että:
+1. Olet kirjautunut Microsoft 365 / Google -tilillesi
+2. Olet antanut kalenterioikeudet
+3. Integraatio on konfiguroitu oikein App Builderissa"
+```
+
+## TULEVAISUUDEN PARANNUKSET
+
+Kun integraatio on käytössä, voidaan lisätä:
+- Toistuvan kokouksen tunnistus
+- Projektitagien automaattinen lukeminen
+- Kalenterikutsun osallistujien analysointi
+- Sijainnin perusteella tunnistus (Teams = etä, toimisto = paikan päällä)
+- Integraatio timesheet-hyväksyntään

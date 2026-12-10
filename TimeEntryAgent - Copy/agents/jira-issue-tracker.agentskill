@@ -1,0 +1,357 @@
+---
+name: jira-issue-tracker
+description: Hakee käyttäjän Jira-issuet, niihin kirjatut työtunnit ja muut relevantit tiedot. Analysoi worklogs ja ehdottaa tuntikirjauksia Workdayhin perustuen Jiran dataan.
+metadata:
+  tags:
+    - jira
+    - time-tracking
+    - issues
+    - worklogs
+allowed-tools:
+  - read_jira_issues
+  - read_jira_worklogs
+tool-wids:
+  - name: read_jira_issues
+    wid: "timeEntryAssistantV2_kfwxnp/readJiraIssues"
+    referenceId: timeEntryAssistantV2_kfwxnp
+  - name: read_jira_worklogs
+    wid: "timeEntryAssistantV2_kfwxnp/readJiraWorklogs"
+    referenceId: timeEntryAssistantV2_kfwxnp
+---
+
+# Jira Issue Tracker
+
+## Tarkoitus
+
+Tämä skill hakee käyttäjän Jira-issuet ja analysoi niihin kirjattuja työtunteja (worklogs). Tunnistaa mihin issueisiin on käytetty aikaa ja ehdottaa vastaavia tuntikirjauksia Workdayhin.
+
+## HUOMIO: Vaatii Orchestration-integraation
+
+**Tämä skill vaatii Jira-integraation konfiguroinnin Orchestration Builderissa.**
+
+**TÄRKEÄ:** Tällä hetkellä `read_jira_issues` ja `read_jira_worklogs` Agent Actionit ovat placeholdereita.
+Integraatio täytyy luoda ennen kuin tätä skilliä voi käyttää:
+
+1. Luo uusi Orchestration `readJiraIssues.orchestration` Workday App Builderissa
+2. Luo toinen Orchestration `readJiraWorklogs.orchestration`
+3. Konfiguroi Jira REST API -integraatio
+4. Luo endpointit:
+   - Hae käyttäjän assignoidut issuet
+   - Hae issuen worklogs
+   - Hae projektin tiedot
+5. Rekisteröi Orchestrationit Agent Actioneiksi
+6. Deploy sovellus - Agent Actionit rekisteröityvät automaattisesti
+
+## Toimintalogiikka
+
+### 1. HAE KÄYTTÄJÄN ISSUET
+
+Kun integraatio on konfiguroitu, hae issuet aikaväliltä:
+
+**Parametrit:**
+```json
+{
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-07",
+  "assignee": "currentUser",
+  "includeWorklogs": true
+}
+```
+
+**Odotettu vastaus:**
+```json
+{
+  "issues": [
+    {
+      "key": "DBEDEV-4229",
+      "summary": "Implement REST API authentication",
+      "project": {
+        "key": "DBEDEV",
+        "name": "Digia Business Engine Development"
+      },
+      "status": "In Progress",
+      "assignee": "matti.meikalainen",
+      "worklogs": [
+        {
+          "date": "2026-12-01",
+          "timeSpent": 3.5,
+          "comment": "API authentication implementation",
+          "author": "matti.meikalainen"
+        },
+        {
+          "date": "2026-12-02",
+          "timeSpent": 2.0,
+          "comment": "Unit tests for auth module",
+          "author": "matti.meikalainen"
+        }
+      ],
+      "totalTimeSpent": 5.5
+    },
+    {
+      "key": "PROJ-123",
+      "summary": "Database migration planning",
+      "project": {
+        "key": "PROJ",
+        "name": "Confluence Cloud Migration"
+      },
+      "status": "Done",
+      "worklogs": [
+        {
+          "date": "2026-12-03",
+          "timeSpent": 4.0,
+          "comment": "Migration script development"
+        }
+      ],
+      "totalTimeSpent": 4.0
+    }
+  ],
+  "totalHours": 9.5
+}
+```
+
+### 2. ANALYSOI ISSUET JA WORKLOGS
+
+**Ryhmittele päivittäin:**
+```
+Maanantai 1.12.2026:
+  • DBEDEV-4229: 3.5h - "API authentication implementation"
+  
+Tiistai 2.12.2026:
+  • DBEDEV-4229: 2h - "Unit tests for auth module"
+  
+Keskiviikko 3.12.2026:
+  • PROJ-123: 4h - "Migration script development"
+
+Yhteensä: 9.5h
+```
+
+### 3. VERTAA WORKDAY-HISTORIAAN
+
+**Etsi vastaavia projekteja:**
+```
+DBEDEV-4229 → Jira-projekti: "Digia Business Engine Development"
+  → Hae Workday-historiaa
+  → Löytyy: "DBEDEV-4229" → DBE Project (Task: DEV-538)
+  → ✅ MATCH!
+
+PROJ-123 → Jira-projekti: "Confluence Cloud Migration"
+  → Hae Workday-historiaa
+  → Löytyy: "Confluence" → PROJ-107659 (Task: Pilvimigraation tehtävät)
+  → ✅ MATCH!
+```
+
+### 4. TUNNISTA PUUTTUVAT KIRJAUKSET
+
+**Vertaa Jiran ja Workdayn tunteja:**
+```
+Maanantai 1.12.2026:
+  Jira: 3.5h (DBEDEV-4229)
+  Workday: 0h ❌
+  → PUUTTUU: 3.5h
+
+Tiistai 2.12.2026:
+  Jira: 2h (DBEDEV-4229)
+  Workday: 2h (DBEDEV-4229) ✅
+  → OK!
+
+Keskiviikko 3.12.2026:
+  Jira: 4h (PROJ-123)
+  Workday: 0.5h (PROJ-107659) ⚠️
+  → PUUTTUU: 3.5h
+```
+
+### 5. EHDOTA KIRJAUKSIA
+
+**Näytä selkeä yhteenveto:**
+```
+📊 Jiran perusteella ehdotetut tuntikirjaukset (1.-7.12.2026):
+
+✅ JO KIRJATTU:
+Tiistai 2.12: 2h - DBEDEV-4229 (DBE Project)
+
+❌ PUUTTUVAT KIRJAUKSET:
+
+Maanantai 1.12:
+  • 3.5h - DBEDEV-4229: API authentication → DBE Project (DEV-538)
+
+Keskiviikko 3.12:
+  • 3.5h - PROJ-123: Migration script → PROJ-107659 (Pilvimigraatio)
+    (Workdayssa on jo 0.5h, joten puuttuu 3.5h lisää)
+
+Yhteensä puuttuu: 7h
+
+Luonko nämä puuttuvat kirjaukset Workdayhin?
+```
+
+### 6. LUO KIRJAUKSET
+
+**Delegoi time-entry-suggester -taidolle:**
+```
+1. Jokaiselle puuttuvalle kirjaukselle:
+   a) Etsi Workday-projekti/task historiasta
+   b) Luo kirjaus käyttäen time-entry-suggester -taitoa
+   c) Käytä Jiran worklog-kommenttia Workday-kommenttina
+
+2. Raportoi tulokset:
+   ✅ Luotu: 3.5h - DBEDEV-4229 (DBE Project)
+   ✅ Luotu: 3.5h - PROJ-123 (PROJ-107659)
+   
+   Yhteensä luotu: 7h (2 kirjausta)
+```
+
+## JIRAN JA WORKDAYN PROJEKTIEN MAPPAUS
+
+**Automaattinen tunnistus:**
+```
+Jira-avain historiassa:
+  "DBEDEV-4229 API-kehitys" → DBE Project
+  
+Jira-projektinimessä:
+  "Confluence Cloud Migration" → PROJ-107659
+  
+Jira Custom Field:
+  workdayProject: "PROJ-107659" → Suora linkki
+```
+
+**Jos mappaus puuttuu:**
+```
+"NEWPROJ-456" ei löydy Workday-historiasta.
+
+Jira-projekti: "New Customer Portal Development"
+
+Mille Workday-projektille tämä kuuluu?
+
+Vaihtoehdot historiasta:
+  1. DBE Project (DEV-538)
+  2. PROJ-107659 Confluence Cloud Migration
+  3. Internal Work
+  4. Muu (kerro mikä)
+
+💡 Muistan tämän mappauksen jatkossa!
+```
+
+## TYHJÄT PÄIVÄT JA EROT
+
+**Jos Jirassa ei ole worklogeja:**
+```
+Tiistai 2.12.2026:
+  Jira: 0h
+  Workday: 8h (Internal meetings, DBE Project)
+  
+✅ Workdayssa on kirjaukset, vaikka Jirassa ei ole worklogeja.
+   (Kokoukset, hallinnollinen työ, jne.)
+```
+
+**Jos Workdayssa enemmän tunteja:**
+```
+Keskiviikko 3.12.2026:
+  Jira: 4h (PROJ-123)
+  Workday: 7h (PROJ-107659 + Internal meetings)
+  
+✅ Workdayssa on enemmän tunteja - hyvä!
+   Olet kirjannut myös muuta työtä.
+```
+
+## INTEGRAATION PUUTTUESSA
+
+Jos Jira-integraatiota ei ole vielä konfiguroitu:
+
+```
+"Jira-integraatio ei ole vielä käytössä.
+Voin auttaa tuntikirjauksissa näillä tavoilla:
+
+1. Kerro manuaalisesti mitä Jira-issueita olet käsitellyt
+2. Käytä kalenteri-taitoa (jos kalenteri-integraatio on käytössä)
+3. Käytä time-entry-suggester -taitoa suoraan
+
+Vaihtoehtoisesti, jos sinulla on Jira-worklog-raportti 
+(Excel, CSV, JSON), voin auttaa tulkitsemaan sen."
+```
+
+## YHTEISTYÖ MUIDEN SKILLIEN KANSSA
+
+**Yhdistä Jiran, kalenterin ja historian tiedot:**
+```
+📅 Maanantai 1.12.2026:
+
+JIRA:
+  • DBEDEV-4229: 5h (worklog)
+
+KALENTERI:
+  • 09:00-10:00 Sprint Planning (1h)
+  • 10:00-12:00 Development (2h)
+  • 14:00-17:00 Development (3h)
+
+WORKDAY HISTORIA:
+  • DBEDEV-4229 → DBE Project (DEV-538)
+  • Sprint Planning → Internal meetings
+
+EHDOTUS:
+  • 5h - DBEDEV-4229 → DBE Project (DEV-538)
+  • 1h - Sprint Planning → Internal meetings
+  
+  Yhteensä: 6h (Kalenterissa 6h, Jirassa 5h + 1h kokous)
+```
+
+## TÄRKEÄT SÄÄNNÖT
+
+1. ✅ **VERTAA AINA Workday-historiaan** - älä luo duplikaatteja
+2. ✅ **TUNNISTA jo kirjatut tunnit** - näytä selkeästi mikä puuttuu
+3. ✅ **KÄYTÄ Jiran kommentteja** - ne ovat hyviä Workday-kommentteja
+4. ✅ **MAPPAA Jira → Workday** - oppi projektilinkit
+5. ✅ **KYSY epäselvissä** - älä arvaa projektia
+6. ✅ **YHDISTÄ muiden skillien kanssa** - kalenteri + Jira = paras kuva
+7. ❌ **ÄLÄ kirjaa suoraan** - delegoi time-entry-suggester -taidolle
+8. ❌ **ÄLÄ oleta että Jira = kaikki työ** - kokoukset jne. puuttuvat
+
+## VIRHEIDENKÄSITTELY
+
+**Integraatio epäonnistuu:**
+```
+"Jira-integraatio ei vastaa.
+Tarkista että:
+1. Jira REST API on käytettävissä
+2. Olet kirjautunut Jiraan
+3. Sinulla on oikeudet lukea issueita ja worklogeja
+4. Integraatio on konfiguroitu oikein Orchestration Builderissa"
+```
+
+**Ei issueita:**
+```
+"Jirassa ei ole yhtään issueta aikavälillä 1.-7.12.
+Oletko työskennellyt ilman Jira-issueita vai 
+pitääkö aikaväliä laajentaa?"
+```
+
+**Projekti ei löydy:**
+```
+"NEWPROJ-456 ei löydy Workday-historiasta.
+Kerro mille Workday-projektille tämä kuuluu,
+niin muistan sen jatkossa."
+```
+
+## JIRA WORKLOG -FORMAATIT
+
+**Tukee useita formaatteja:**
+```
+Jira REST API:
+  timeSpent: "2h 30m" tai 9000 (sekunteja)
+
+Jira CSV Export:
+  "Time Spent","Comment","Date"
+  "2h 30m","API development","2026-12-01"
+
+Jira Excel Report:
+  Issue Key | Time Spent | Date | Comment
+  DBEDEV-4229 | 2.5 | 2026-12-01 | API dev
+```
+
+## TULEVAISUUDEN PARANNUKSET
+
+Kun integraatio on käytössä, voidaan lisätä:
+- Automaattinen projekti-mappaus (Jira Custom Fields)
+- Epic-tason tunnistus
+- Sprint-pohjainen raportointi
+- Jiran ja Workdayn kahdensuuntainen synkronointi
+- Tiimin worklog-yhteenvedot
+- Burndown-charts tuntikirjausten perusteella

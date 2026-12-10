@@ -1,0 +1,438 @@
+---
+name: efecte-ticket-tracker
+description: Hakee käyttäjän Efecte-tiketit ja niihin käytetyn työajan. Analysoi tikettien työmääriä ja ehdottaa tuntikirjauksia Workdayhin perustuen Efecten dataan. Tukee IT-tukea, HR-tikettejä ja muita palvelupyyntöjä.
+metadata:
+  tags:
+    - efecte
+    - time-tracking
+    - tickets
+    - support
+    - service-desk
+allowed-tools:
+  - read_efecte_tickets
+  - read_efecte_time_logs
+tool-wids:
+  - name: read_efecte_tickets
+    wid: "timeEntryAssistantV2_kfwxnp/readEfecteTickets"
+    referenceId: timeEntryAssistantV2_kfwxnp
+  - name: read_efecte_time_logs
+    wid: "timeEntryAssistantV2_kfwxnp/readEfecteTimeLogs"
+    referenceId: timeEntryAssistantV2_kfwxnp
+---
+
+# Efecte Ticket Tracker
+
+## Tarkoitus
+
+Tämä skill hakee käyttäjän Efecte-tiketit ja analysoi niihin käytettyä työaikaa. Efecte on palvelunhallintajärjestelmä jota käytetään IT-tukeen, HR-palveluihin ja muihin sisäisiin palvelupyyntöihin.
+
+## HUOMIO: Vaatii Orchestration-integraation
+
+**Tämä skill vaatii Efecte REST API -integraation konfiguroinnin Orchestration Builderissa.**
+
+**TÄRKEÄ:** Tällä hetkellä `read_efecte_tickets` ja `read_efecte_time_logs` Agent Actionit ovat placeholdereita.
+Integraatio täytyy luoda ennen kuin tätä skilliä voi käyttää:
+
+1. Luo uusi Orchestration `readEfecteTickets.orchestration` Workday App Builderissa
+2. Luo toinen Orchestration `readEfecteTimeLogs.orchestration`
+3. Konfiguroi Efecte REST API -integraatio
+4. Luo endpointit:
+   - Hae käyttäjän assignoidut tiketit
+   - Hae tiketin aikalokit (time entries)
+   - Hae projektin/palvelun tiedot
+5. Rekisteröi Orchestrationit Agent Actioneiksi
+6. Deploy sovellus - Agent Actionit rekisteröityvät automaattisesti
+
+## Toimintalogiikka
+
+### 1. HAE KÄYTTÄJÄN TIKETIT
+
+Kun integraatio on konfiguroitu, hae tiketit aikaväliltä:
+
+**Parametrit:**
+```json
+{
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-07",
+  "assignee": "currentUser",
+  "status": ["Open", "In Progress", "Resolved", "Closed"],
+  "includeTimeLogs": true
+}
+```
+
+**Odotettu vastaus:**
+```json
+{
+  "tickets": [
+    {
+      "id": "EFT-12345",
+      "title": "VPN connection issues",
+      "type": "Incident",
+      "category": "IT Support",
+      "service": "Network Services",
+      "priority": "High",
+      "status": "Resolved",
+      "assignee": "matti.meikalainen",
+      "customer": "Liisa Virtanen",
+      "timeLogs": [
+        {
+          "date": "2026-12-01",
+          "timeSpent": 1.5,
+          "description": "Diagnosed VPN issue, reset user credentials",
+          "loggedBy": "matti.meikalainen"
+        },
+        {
+          "date": "2026-12-02",
+          "timeSpent": 0.5,
+          "description": "Follow-up, confirmed issue resolved",
+          "loggedBy": "matti.meikalainen"
+        }
+      ],
+      "totalTimeSpent": 2.0
+    },
+    {
+      "id": "EFT-12346",
+      "title": "New employee laptop setup",
+      "type": "Service Request",
+      "category": "IT Support",
+      "service": "Workplace Services",
+      "priority": "Normal",
+      "status": "Closed",
+      "timeLogs": [
+        {
+          "date": "2026-12-03",
+          "timeSpent": 2.5,
+          "description": "Configured new laptop, installed software",
+          "loggedBy": "matti.meikalainen"
+        }
+      ],
+      "totalTimeSpent": 2.5
+    },
+    {
+      "id": "EFT-12347",
+      "title": "HR system training session",
+      "type": "Service Request",
+      "category": "HR Support",
+      "service": "HR Systems",
+      "priority": "Normal",
+      "status": "In Progress",
+      "timeLogs": [
+        {
+          "date": "2026-12-04",
+          "timeSpent": 3.0,
+          "description": "Conducted Workday training for new hires",
+          "loggedBy": "matti.meikalainen"
+        }
+      ],
+      "totalTimeSpent": 3.0
+    }
+  ],
+  "totalHours": 7.5
+}
+```
+
+### 2. ANALYSOI TIKETIT JA TYÖAIKALOGIT
+
+**Ryhmittele päivittäin:**
+```
+Maanantai 1.12.2026:
+  • EFT-12345: 1.5h - "VPN connection issues"
+    Kategoria: IT Support / Network Services
+  
+Tiistai 2.12.2026:
+  • EFT-12345: 0.5h - "Follow-up VPN issue"
+    Kategoria: IT Support / Network Services
+  
+Keskiviikko 3.12.2026:
+  • EFT-12346: 2.5h - "New employee laptop setup"
+    Kategoria: IT Support / Workplace Services
+
+Torstai 4.12.2026:
+  • EFT-12347: 3h - "HR system training session"
+    Kategoria: HR Support / HR Systems
+
+Yhteensä: 7.5h
+```
+
+### 3. VERTAA WORKDAY-HISTORIAAN
+
+**Tunnista Workday-projektit Efecten kategorioiden perusteella:**
+
+```
+IT Support tiketit:
+  EFT-12345, EFT-12346 → "IT Support"
+  → Hae Workday-historiaa
+  → Löytyy: "IT-tuki" / "Internal IT Work" → Internal Work (WID: xyz...)
+  → ✅ MATCH!
+
+HR Support tiketit:
+  EFT-12347 → "HR system training"
+  → Hae Workday-historiaa
+  → Löytyy: "HR training" → Internal meetings / Training (WID: abc...)
+  → ✅ MATCH!
+
+Asiakasprojektin tiketit:
+  EFT-99999 → Asiakastieto: "Yritys Oy"
+  → Hae Workday-historiaa kommenteista
+  → Löytyy: "Yritys Oy" → Projekti CUST-123 (WID: def...)
+  → ✅ MATCH!
+```
+
+### 4. KATEGORISOINTI JA MAPPAUS
+
+**Automaattinen Efecte → Workday -mappaus:**
+
+| Efecte Kategoria | Workday Projekti/Task | Tyyppi |
+|------------------|----------------------|--------|
+| IT Support - Network | Internal IT Work | Internal |
+| IT Support - Workplace | Internal IT Work | Internal |
+| IT Support - Applications | Internal IT Work | Internal |
+| HR Support | Internal HR Work | Internal |
+| Development - Customer Projects | Asiakasprojekti | Project |
+| Maintenance | Maintenance Work | Internal |
+| Training & Documentation | Training / Internal meetings | Internal |
+
+**Custom mappaus:**
+```
+Jos Efecte-tiketissä on Custom Field "WorkdayProject":
+  → Käytä suoraan sitä projekti-ID:tä
+  
+Jos Efecte-tiketissä on "Customer" -kenttä:
+  → Etsi asiakkaan nimeä Workday-historiasta
+  → Linkitä oikeaan asiakasprojektiin
+```
+
+### 5. TUNNISTA PUUTTUVAT KIRJAUKSET
+
+**Vertaa Efecten ja Workdayn tunteja:**
+```
+Maanantai 1.12.2026:
+  Efecte: 1.5h (EFT-12345 IT Support)
+  Workday: 0h ❌
+  → PUUTTUU: 1.5h
+
+Tiistai 2.12.2026:
+  Efecte: 0.5h (EFT-12345 IT Support)
+  Workday: 2h (Internal IT Work) ⚠️
+  → Workdayssa enemmän (OK - muu IT-työ)
+
+Keskiviikko 3.12.2026:
+  Efecte: 2.5h (EFT-12346 Laptop setup)
+  Workday: 0h ❌
+  → PUUTTUU: 2.5h
+```
+
+### 6. EHDOTA KIRJAUKSIA
+
+**Näytä selkeä yhteenveto:**
+```
+🎫 Efecten perusteella ehdotetut tuntikirjaukset (1.-7.12.2026):
+
+❌ PUUTTUVAT KIRJAUKSET:
+
+Maanantai 1.12:
+  • 1.5h - EFT-12345: VPN issues → Internal IT Work
+    "VPN connection issues - EFT-12345"
+
+Tiistai 2.12:
+  ✅ Workdayssa on jo kirjaukset (2h Internal IT Work)
+
+Keskiviikko 3.12:
+  • 2.5h - EFT-12346: Laptop setup → Internal IT Work
+    "New employee laptop setup - EFT-12346"
+
+Torstai 4.12:
+  • 3h - EFT-12347: HR training → Internal meetings
+    "HR system training session - EFT-12347"
+
+Yhteensä puuttuu: 7h (3 tikettia)
+
+Luonko nämä puuttuvat kirjaukset Workdayhin?
+```
+
+### 7. LUO KIRJAUKSET
+
+**Delegoi time-entry-suggester -taidolle:**
+```
+1. Jokaiselle puuttuvalle kirjaukselle:
+   a) Tunnista Workday-projekti/task historiasta
+   b) Luo kommentti: "[Tiketti-ID]: [Kuvaus]"
+   c) Luo kirjaus käyttäen time-entry-suggester -taitoa
+
+2. Raportoi tulokset:
+   ✅ Luotu: 1.5h - EFT-12345 (Internal IT Work)
+   ✅ Luotu: 2.5h - EFT-12346 (Internal IT Work)
+   ✅ Luotu: 3h - EFT-12347 (Internal meetings)
+   
+   Yhteensä luotu: 7h (3 kirjausta)
+```
+
+## EFECTE-TIKETTIEN ERITYISPIIRTEET
+
+### IT-tukitikettien käsittely
+
+**Pienet tiketit (< 15min):**
+```
+EFT-99991: "Password reset" - 5min
+EFT-99992: "Printer issue" - 10min
+EFT-99993: "Email problem" - 10min
+
+Yhdistä pieneksi kirjaukseksi:
+  → 0.5h - "IT Support: Multiple small tickets (EFT-99991, 99992, 99993)"
+  → Internal IT Work
+```
+
+**Pitkät projektit:**
+```
+EFT-88888: "Migration project support" - 40h (2 viikon aikana)
+
+Jaa päivittäisiksi kirjauksiksi:
+  Ma 1.12: 6h - EFT-88888 (Migration projekti X)
+  Ti 2.12: 7h - EFT-88888 (Migration projekti X)
+  ...
+```
+
+### HR-tikettien käsittely
+
+**Training sessions:**
+```
+EFT-12347: "HR training" - 3h
+  → Internal meetings tai Training (erillinen kategoria)
+  → Kommentti: "Workday training for new hires - EFT-12347"
+```
+
+**Rekrytointi:**
+```
+EFT-55555: "Interview coordination" - 2h
+  → Internal HR Work
+  → Kommentti: "Interview coordination - EFT-55555"
+```
+
+### Asiakasprojektit
+
+**Asiakastiketit:**
+```
+EFT-77777: "Customer XYZ - System issue"
+  → Etsi "Customer XYZ" Workday-historiasta
+  → Linkitä asiakasprojektiin CUST-123
+  → Kommentti: "System troubleshooting for Customer XYZ - EFT-77777"
+```
+
+## INTEGRAATION PUUTTUESSA
+
+Jos Efecte-integraatiota ei ole vielä konfiguroitu:
+
+```
+"Efecte-integraatio ei ole vielä käytössä.
+Voin auttaa tuntikirjauksissa näillä tavoilla:
+
+1. Kerro manuaalisesti mitä Efecte-tikettejä olet käsitellyt
+2. Jos sinulla on Efecte-raportti (Excel, CSV), voin auttaa 
+   tulkitsemaan sen
+3. Käytä muita taitoja (kalenteri, Jira) tunnistamaan työ
+4. Käytä time-entry-suggester -taitoa suoraan
+
+Efecte-integraatio kannattaa konfiguroida, jos käsittelet 
+paljon tikettejä päivittäin!"
+```
+
+## YHTEISTYÖ MUIDEN SKILLIEN KANSSA
+
+**Yhdistä Efecten, Jiran ja kalenterin tiedot:**
+```
+📅 Maanantai 1.12.2026:
+
+EFECTE:
+  • EFT-12345: 1.5h (IT Support)
+
+JIRA:
+  • DBEDEV-4229: 5h (Development work)
+
+KALENTERI:
+  • 09:00-10:00 Sprint Planning (1h)
+  • 10:00-12:00 Development (2h)
+  • 13:00-14:30 IT Support (1.5h) ← Efecte-tiketti
+  • 14:30-17:30 Development (3h)
+
+EHDOTUS:
+  • 5h - DBEDEV-4229 → DBE Project (Jirasta)
+  • 1.5h - EFT-12345 → Internal IT Work (Efecte)
+  • 1h - Sprint Planning → Internal meetings (Kalenteri)
+  
+  Yhteensä: 7.5h
+```
+
+## TÄRKEÄT SÄÄNNÖT
+
+1. ✅ **YHDISTÄ pienet tiketit** - alle 15min tiketit yhteen kirjaukseen
+2. ✅ **KÄYTÄ tiketti-ID:tä kommentissa** - helpottaa jäljitystä
+3. ✅ **TUNNISTA asiakasprojektit** - älä kirjaa kaikkea Internaliksi
+4. ✅ **MAPPAA kategoriat oikein** - IT Support ≠ Development
+5. ✅ **VERTAA Workday-historiaan** - älä luo duplikaatteja
+6. ✅ **JAA suuret projektit päivittäin** - älä kirjaa 40h yhdelle päivälle
+7. ❌ **ÄLÄ kirjaa suoraan** - delegoi time-entry-suggester -taidolle
+8. ❌ **ÄLÄ unohda asiakasprojekteja** - ne ovat laskutettavia!
+
+## VIRHEIDENKÄSITTELY
+
+**Integraatio epäonnistuu:**
+```
+"Efecte-integraatio ei vastaa.
+Tarkista että:
+1. Efecte REST API on käytettävissä
+2. Olet kirjautunut Efecteen
+3. Sinulla on oikeudet lukea tikettejä ja aikakirjauksia
+4. Integraatio on konfiguroitu oikein Orchestration Builderissa"
+```
+
+**Ei tikettejä:**
+```
+"Efectessa ei ole yhtään tikettia aikavälillä 1.-7.12.
+Oletko työskennellyt ilman Efecte-tikettejä vai 
+pitääkö aikaväliä laajentaa?"
+```
+
+**Kategoria ei löydy:**
+```
+"Efecte-kategoria 'New Custom Category' ei ole mappauksessa.
+Mille Workday-projektille/taskille tämä kuuluu?
+
+Vaihtoehdot:
+  1. Internal IT Work
+  2. Internal HR Work
+  3. Asiakasprojekti (kerro mikä)
+  4. Muu (kerro mikä)
+
+💡 Muistan tämän mappauksen jatkossa!"
+```
+
+## EFECTE API -ESIMERKKEJÄ
+
+**REST API kutsu:**
+```http
+GET /api/tickets?assignee=me&startDate=2026-12-01&endDate=2026-12-07
+Authorization: Bearer <token>
+
+Response:
+{
+  "tickets": [...]
+}
+```
+
+**CSV Export:**
+```csv
+Ticket ID,Title,Category,Time Spent,Date,Description
+EFT-12345,VPN issues,IT Support,1.5,2026-12-01,Diagnosed VPN issue
+EFT-12346,Laptop setup,IT Support,2.5,2026-12-03,Configured new laptop
+```
+
+## TULEVAISUUDEN PARANNUKSET
+
+Kun integraatio on käytössä, voidaan lisätä:
+- Automaattinen kategoria-mappaus (Custom Fields)
+- SLA-seuranta (onko kirjattu riittävästi?)
+- Asiakasprojektien automaattitunnistus
+- Tiimin tikettien yhteenveto
+- Efecten ja Workdayn kahdensuuntainen synkronointi
+- Dashboard tiketti-metriikoille
+- Laskutettavien tikettien raportointi
